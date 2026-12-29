@@ -1,0 +1,24 @@
+# Built or downloaded
+/bin/
+/frontend/dist/
+/frontend/node_modules/
+*.exe
+*.zip
+
+# Keys and private data. The check in .githooks refuses these as well.
+.env
+.env.*
+config.json
+history.jsonl
+picks.json
+PicMend-error.txt
+/rescued/
+/screenshots/
+.claude/
+
+# Photos
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.heic

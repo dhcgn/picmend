@@ -1,0 +1,44 @@
+#!/bin/sh
+# Refuses commits with keys, photos or personal data. Also used for the commit message (commit-msg).
+# Turn it on after cloning: git config core.hooksPath .githooks
+bad=0
+fail() { echo "BLOCKED: $1" >&2; bad=1; }
+
+# Searches everything that is staged, or the commit message. Shows only the place, never the value.
+search() { # description, options, pattern
+	if [ -n "$message" ]; then
+		grep -v '^#' "$message" | grep -q $2 -e "$3" && fail "$1 in the commit message"
+	else
+		found=$(git grep --cached -I -n $2 -e "$3" | cut -d: -f1,2 | head -5)
+		[ -n "$found" ] && fail "$1 in: $(echo $found)"
+	fi
+}
+message=$1
+
+for who in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
+	mail=${who#*<}
+	case ${mail%%>*} in
+	*noreply*|*.invalid) ;;
+	*) fail "the author or committer has a real email address. Use: git config user.email picmend@example.invalid" ;;
+	esac
+done
+
+if [ -z "$message" ]; then
+	files=$(git ls-files | grep -iE '(^|/)(\.env(\..*)?|config\.json|history\.jsonl|picks\.json)$|\.(jpe?g|tiff?|heic|webp|pem|key|pfx|p12)$')
+	files="$files$(git ls-files | grep -iE '\.png$' | grep -vx 'build/icon.png')"
+	[ -n "$files" ] && fail "private file or photo: $(echo $files)"
+fi
+
+search 'a key' -E '(^|[^A-Za-z0-9])(r8_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY'
+search 'a user folder' -iE '[a-z]:[\\/]+users[\\/]+[a-z0-9]|/(home|Users)/[a-z0-9]'
+
+# Email addresses, except those that belong to nobody.
+if [ -n "$message" ]; then text=$(grep -v '^#' "$message"); else text=$(git grep --cached -I -h -E '@[A-Za-z0-9-]+\.[A-Za-z]'); fi
+echo "$text" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' | grep -qvE 'noreply|\.invalid$|@example\.' && fail 'an email address'
+
+# Your own names come from this computer, so they are not written down here.
+for word in "$USERNAME" "$USER" "$(git config --global user.name)" "$(git config --global user.email)"; do
+	[ ${#word} -ge 4 ] && search 'your name, user name or email' -iF "$word"
+done
+
+[ $bad = 0 ] || { echo 'Nothing was committed.' >&2; exit 1; }

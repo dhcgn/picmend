@@ -1,0 +1,62 @@
+/* Neutral greys only: colored or black surroundings distort how skin tones are judged. */
+:root {
+  --booth: #828282;
+  --side: #747474;
+  --panel: #f4f4f4;
+  --sheet: #fff;
+  --line: #d6d6d6;
+  --edge: #8a8a8a;
+  --ink: #1b1b1b;
+  --soft: #555;
+  --pencil: #b8141f;
+  --shadow: 0 1px 3px rgb(0 0 0 / .35);
+  --lifted: 0 10px 20px rgb(0 0 0 / .4);
+  color-scheme: light;
+  font: 400 15px/1.4 'Instrument Sans Variable', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--booth); overflow: hidden; user-select: none; }
+h2, h3, p { margin: 0; }
+h2 { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+h3 { font-size: 15px; font-weight: 600; line-height: 1.2; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button {
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: var(--panel);
+  min-height: 36px;
+  padding: 4px 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #fff; }
+button:disabled { color: #757575; cursor: default; }
+button.line { border-color: var(--edge); background: var(--sheet); }
+button.line:hover:not(:disabled) { border-color: var(--ink); }
+button.main { background: var(--ink); color: #fff; font-size: 17px; font-weight: 700; border-radius: 26px; min-height: 50px; padding: 8px 24px; }
+button.main:hover:not(:disabled) { background: #000; }
+button.main:disabled { background: #d0d0d0; color: #5c5c5c; }
+button.plain { border-radius: 4px; background: none; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; min-height: 28px; padding: 2px 0; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+input[type='text'], input[type='password'], input[type='number'], textarea, select {
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #fff;
+  padding: 7px 10px;
+}
+input[type='checkbox'] { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; flex: none; }
+textarea { resize: vertical; user-select: text; }
+.quiet { color: var(--soft); }
+.small { font-size: 13px; }
+.num { font-stretch: 85%; font-weight: 600; font-variant-numeric: tabular-nums; }
+.segments { display: inline-flex; background: var(--panel); border-radius: 21px; padding: 3px; }
+.segments button { background: none; min-height: 34px; padding: 0 14px; border: 0; }
+.segments button:hover:not(:disabled) { background: #fff; }
+.segments button[aria-pressed='true'], .segments button[aria-pressed='true']:hover { background: var(--ink); color: #fff; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A photo as a paper print. */
+.print { display: block; border: 5px solid #fff; background: var(--booth); box-shadow: var(--shadow); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
