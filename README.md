@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/dhcgn/picmend/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dhcgn/picmend/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/dhcgn/picmend)](https://github.com/dhcgn/picmend/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/dhcgn/picmend/PicMend-windows-amd64.exe)](https://github.com/dhcgn/picmend/releases)
+[![Downloads](https://img.shields.io/github/downloads/dhcgn/picmend/latest/PicMend-windows-amd64.exe?displayAssetName=false&label=downloads%20of%20latest)](https://github.com/dhcgn/picmend/releases)
 [![Go version](https://img.shields.io/github/go-mod/go-version/dhcgn/picmend)](go.mod)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
 
