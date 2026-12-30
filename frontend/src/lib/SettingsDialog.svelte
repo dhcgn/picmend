@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import * as api from './api'
-  import type { AppState, Scene } from './types'
+  import Link from './Link.svelte'
+  import Notice from './Notice.svelte'
+  import type { AppState } from './types'
 
   interface Props { app: AppState; onclose: () => void }
   let { app, onclose }: Props = $props()
@@ -9,8 +11,8 @@
   // The form starts with the saved values and is not changed by later updates.
   const start = untrack(() => app)
   const providers = [
-    { id: 'replicate', name: 'Replicate', what: 'token', start: 'r8_…', field: 'replicateKey', saved: 'hasReplicateKey' },
-    { id: 'openai', name: 'OpenAI', what: 'key', start: 'sk-…', field: 'openAiKey', saved: 'hasOpenAiKey' },
+    { id: 'replicate', name: 'Replicate', what: 'token', start: 'r8_…', page: 'https://replicate.com/account/api-tokens', field: 'replicateKey', saved: 'hasReplicateKey' },
+    { id: 'openai', name: 'OpenAI', what: 'key', start: 'sk-…', page: 'https://platform.openai.com/api-keys', field: 'openAiKey', saved: 'hasOpenAiKey' },
   ] as const
   type Provider = (typeof providers)[number]
   type Result = { state: 'busy' | 'good' | 'bad'; text: string }
@@ -20,10 +22,9 @@
   let monthLimit = $state(start.settings.monthLimitUsd)
   let parallel = $state(start.settings.parallel)
   let prices = $state(Object.fromEntries(start.models.map((m) => [m.id, m.priceUsd])))
-  let scenes = $state<Scene[]>(start.scenes.filter((s) => s.custom).map((s) => ({ ...s })))
   let problem = $state('')
 
-  const open = (el: HTMLDialogElement) => { el.showModal() }
+  const open = (el: HTMLDialogElement) => { el.showModal(); el.focus() }
 
   async function save(e: SubmitEvent) {
     e.preventDefault()
@@ -34,7 +35,6 @@
         ...(keys.openai.trim() ? { openAiKey: keys.openai } : {}),
         runLimitUsd: Number(runLimit), monthLimitUsd: Number(monthLimit), parallel: Math.round(Number(parallel)),
         prices: Object.fromEntries(start.models.filter((m) => Number(prices[m.id]) !== m.priceUsd).map((m) => [m.id, Number(prices[m.id])])),
-        scenes: $state.snapshot(scenes),
       })
       onclose()
     } catch (err) { problem = (err as Error).message }
@@ -56,10 +56,11 @@
   }
 </script>
 
-<dialog {@attach open} {onclose} aria-labelledby="settings-title">
+<dialog tabindex="-1" {@attach open} {onclose} aria-labelledby="settings-title">
   <form onsubmit={save}>
     <h2 id="settings-title">Settings</h2>
     <div class="body">
+      <Notice />
       <section>
         <h3>Keys</h3>
         <p class="small">The keys are saved as readable text in <span class="path">{app.settings.folder}\config.json</span>. Anyone who can use your Windows account can read them. Use separate keys for PicMend and set a hard limit for them at OpenAI, and prepaid credit without auto reload at Replicate.</p>
@@ -71,6 +72,7 @@
               <button type="button" class="line" disabled={tests[p.id]?.state === 'busy' || (!app.settings[p.saved] && !keys[p.id].trim())} onclick={() => test(p)}>Test</button>
             </div>
             <p class={['small', 'result', tests[p.id]?.state]} role="status">{tests[p.id]?.text ?? ''}</p>
+            <p class="small">Create your {p.what} at <Link href={p.page} text={p.page.replace('https://', '')} /></p>
           </div>
           {#if app.settings[p.saved]}<button type="button" class="plain small" onclick={() => removeKey(p)}>Remove the saved {p.what}</button>{/if}
         {/each}
@@ -91,18 +93,6 @@
           {#each start.models as m (m.id)}<label><span>{m.label}</span><input type="number" min="0" step="any" bind:value={prices[m.id]} /></label>{/each}
         </div>
       </section>
-      <section>
-        <h3>Your own kinds of photos</h3>
-        <p class="small quiet">The text says what should change. The rules to add nothing and remove nothing are always included.</p>
-        {#each scenes as s, i (i)}
-          <div class="scene">
-            <input type="text" aria-label="Name" placeholder="Name" bind:value={s.label} />
-            <textarea rows="3" aria-label="Text" placeholder="Remove the green tint…" bind:value={s.text}></textarea>
-            <button type="button" class="plain small" onclick={() => scenes.splice(i, 1)}>Remove</button>
-          </div>
-        {/each}
-        <button type="button" class="line" onclick={() => scenes.push({ id: '', label: '', hint: '', text: '', custom: true })}>Add a kind of photo</button>
-      </section>
     </div>
     <div class="foot">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -113,13 +103,13 @@
 </dialog>
 
 <style>
-  dialog { border: 0; border-radius: 16px; padding: 0; width: min(640px, 92vw); max-height: 88vh; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .45); }
+  dialog { border: 0; border-radius: 20px; padding: 0; width: min(640px, 92vw); max-height: 88vh; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .45); }
   dialog::backdrop { background: rgb(60 60 60 / .6); }
   form { display: flex; flex-direction: column; max-height: 88vh; }
   h2 { padding: 22px 26px 12px; font-size: 26px; letter-spacing: -.02em; }
   .body { overflow-y: auto; padding: 0 26px 20px; display: grid; gap: 24px; }
   section { display: grid; gap: 9px; justify-items: start; }
-  .field, .prices, .three, .scene { width: 100%; }
+  .field, .prices, .three { width: 100%; }
   .field { display: grid; gap: 4px; }
   .key { display: flex; gap: 8px; }
   .key input { flex: 1; min-width: 0; }
@@ -131,7 +121,6 @@
   .prices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
   .prices label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .prices input { width: 84px; }
-  .scene { display: grid; gap: 6px; justify-items: start; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 14px 26px; border-top: 1px solid var(--line); }
   .foot button { min-height: 42px; font-size: 15px; }
   .problem { margin-right: auto; font-weight: 600; }

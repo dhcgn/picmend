@@ -3,6 +3,8 @@
 /frontend/dist/
 /frontend/node_modules/
 *.exe
+*.key
+*.key.pub
 *.zip
 
 # Keys and private data. The check in .githooks refuses these as well.
@@ -11,6 +13,7 @@
 config.json
 history.jsonl
 picks.json
+photos.json
 PicMend-error.txt
 /rescued/
 /screenshots/

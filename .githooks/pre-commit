@@ -24,8 +24,9 @@ for who in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
 done
 
 if [ -z "$message" ]; then
-	files=$(git ls-files | grep -iE '(^|/)(\.env(\..*)?|config\.json|history\.jsonl|picks\.json)$|\.(jpe?g|tiff?|heic|webp|pem|key|pfx|p12)$')
-	files="$files$(git ls-files | grep -iE '\.png$' | grep -vx 'build/icon.png')"
+	# Only these pictures are allowed. The screenshots must show drawn photos, never real ones.
+	allowed='build/icon\.png|docs/screenshots/(main|new-run|blind-test|prompts)\.webp'
+	files=$(git ls-files | grep -vxE "$allowed" | grep -iE '(^|/)(\.env(\..*)?|config\.json|history\.jsonl|picks\.json|photos\.json)$|\.(jpe?g|tiff?|heic|webp|png|pem|key|pfx|p12)$')
 	[ -n "$files" ] && fail "private file or photo: $(echo $files)"
 fi
 

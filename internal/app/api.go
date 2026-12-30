@@ -2,8 +2,11 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -42,12 +45,28 @@ func (a *App) Handler() http.Handler {
 		}
 		return a.AddPaths(paths), nil
 	})
+	post(mux, "/api/open", func(in struct {
+		URL string `json:"url"`
+	}) (any, error) {
+		if a.Open == nil || !isProviderPage(in.URL) {
+			return nil, errors.New("this page cannot be opened")
+		}
+		return nil, a.Open(in.URL)
+	})
+	post(mux, "/api/update", func(in struct {
+		Install bool `json:"install"`
+	}) (any, error) {
+		if in.Install {
+			return nil, a.InstallUpdate()
+		}
+		return nil, a.CheckUpdate(false)
+	})
 	post(mux, "/api/remove", func(in struct {
 		IDs []string `json:"ids"`
 	}) (any, error) {
-		a.RemovePhotos(in.IDs)
-		return nil, nil
+		return nil, a.RemovePhotos(in.IDs)
 	})
+	post(mux, "/api/clear", func(struct{}) (any, error) { return nil, a.ClearPhotos() })
 	type version struct {
 		PhotoID   string `json:"photoId"`
 		VersionID string `json:"versionId"`
@@ -62,6 +81,13 @@ func (a *App) Handler() http.Handler {
 		return nil, os.ErrNotExist
 	})
 	return mux
+}
+
+// isProviderPage allows only the web pages that the interface links to. Windows would open anything, also programs.
+func isProviderPage(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.User == nil &&
+		slices.Contains([]string{"replicate.com", "openai.com", "platform.openai.com"}, u.Host)
 }
 
 func post[T any](mux *http.ServeMux, path string, f func(T) (any, error)) {

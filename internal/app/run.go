@@ -100,9 +100,10 @@ func (a *App) prepare(o Order) (Plan, []*Job) {
 			scene = s
 		}
 	}
-	plan.Prompt = catalog.RestorePrompt(scene, o.Note)
-	if o.Mode == catalog.Colorize {
-		plan.Prompt = catalog.ColorizePrompt(o.Note)
+	for _, r := range withChanges(catalog.Rules(), c) {
+		if r.ID == string(o.Mode) {
+			plan.Prompt = catalog.Prompt(r, scene, o.Note)
+		}
 	}
 
 	a.mu.Lock()
@@ -142,7 +143,7 @@ func (a *App) prepare(o Order) (Plan, []*Job) {
 			if !p.BlackAndWhite {
 				colored = append(colored, p.Name)
 			}
-		} else if p.BlackAndWhite && scene.ID != "bw" && !scene.Custom {
+		} else if p.BlackAndWhite && scene.ID != "bw" && scene.ID != "general" && !scene.Custom {
 			gray = append(gray, p.Name)
 		}
 		if max(p.Width, p.Height) < 1800 {
@@ -264,6 +265,11 @@ func (a *App) Start(o Order) error {
 		a.mu.Unlock()
 		cancel()
 		return errors.New("A run is still active.")
+	}
+	if a.update.State == "restarting" {
+		a.mu.Unlock()
+		cancel()
+		return errors.New("PicMend is restarting for an update.")
 	}
 	a.run = r
 	a.mu.Unlock()

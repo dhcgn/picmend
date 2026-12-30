@@ -45,10 +45,14 @@ func main() {
 		log.Fatal(err)
 	}
 	a := app.New(s)
+	a.Build = app.BuildInfo("0.0.0-dev", "")
 	if *demo {
 		a.NewProvider = func(string, store.Config) (provider.Provider, error) { return simulated{*speed}, nil }
 	}
-	a.AddPaths(flag.Args())
+	a.Restore()
+	if flag.NArg() > 0 {
+		a.AddPaths(flag.Args())
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServerFS(frontend.Files()))

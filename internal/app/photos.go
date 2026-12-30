@@ -4,6 +4,7 @@ package app
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -47,6 +48,7 @@ type Photo struct {
 	BlackAndWhite bool      `json:"blackAndWhite"`
 	Stamp         int64     `json:"stamp"`
 	PickedID      string    `json:"pickedId"`
+	Restored      bool      `json:"restored"` // from the saved list, not added just now
 	Versions      []Version `json:"versions"`
 	path          string
 }
@@ -143,18 +145,62 @@ func (a *App) AddPaths(paths []string) AddResult {
 			originals = append(originals, f)
 		}
 	}
-	// Opening takes time, so several photos are read at once. They appear in order.
+	a.load(originals, func(path string, p *Photo, err error) {
+		if err != nil {
+			res.Problems = append(res.Problems, err.Error())
+		} else if p != nil && a.addPhoto(p) {
+			res.Added++
+			if err := a.store.List(path); err != nil {
+				res.Problems = append(res.Problems, "The photo list could not be saved: "+err.Error())
+			}
+		}
+	})
+	a.setNotice(res.text())
+	return res
+}
+
+// Restore opens the photos of the saved list. A deleted photo is taken off the list. If its
+// whole folder is missing, for example on a drive that is not connected, it only stays hidden.
+func (a *App) Restore() {
+	a.setLoading(true)
+	defer a.setLoading(false)
+	away := 0
+	a.load(a.store.Photos(), func(path string, p *Photo, err error) {
+		if p != nil {
+			p.Restored = true
+			a.addPhoto(p)
+		} else if err != nil {
+			if _, folder := os.Stat(filepath.Dir(path)); folder == nil && errors.Is(err, fs.ErrNotExist) {
+				_ = a.store.Unlist(path)
+			} else {
+				away++
+			}
+		}
+	})
+	if away > 0 {
+		a.setNotice(fmt.Sprintf("Photos that cannot be opened right now: %d. They come back when their folder is available again.", away))
+	}
+}
+
+func (a *App) setLoading(on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loading = on
+}
+
+// load opens photos and hands them over in order. Opening takes time, so several are read at once.
+func (a *App) load(paths []string, each func(path string, p *Photo, err error)) {
 	type loaded struct {
 		photo *Photo
 		err   error
 	}
-	slots := make([]chan loaded, len(originals))
+	slots := make([]chan loaded, len(paths))
 	busy := make(chan struct{}, max(2, runtime.GOMAXPROCS(0)/2))
 	for i := range slots {
 		slots[i] = make(chan loaded, 1)
 	}
 	go func() {
-		for i, f := range originals {
+		for i, f := range paths {
 			busy <- struct{}{}
 			go func() {
 				p, err := a.openPhoto(f)
@@ -164,15 +210,9 @@ func (a *App) AddPaths(paths []string) AddResult {
 		}
 	}()
 	for i := range slots {
-		switch l := <-slots[i]; {
-		case l.err != nil:
-			res.Problems = append(res.Problems, l.err.Error())
-		case l.photo != nil && a.addPhoto(l.photo):
-			res.Added++
-		}
+		l := <-slots[i]
+		each(paths[i], l.photo, l.err)
 	}
-	a.setNotice(res.text())
-	return res
 }
 
 // openPhoto reads a photo. It returns nil if the photo is already on the list.
@@ -205,7 +245,8 @@ func (a *App) openPhoto(path string) (*Photo, error) {
 func (a *App) addPhoto(p *Photo) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.photo(p.ID) != nil {
+	// The list can be cleared while its photos are still being opened.
+	if a.photo(p.ID) != nil || p.Restored && !a.store.Listed(p.path) {
 		return false
 	}
 	a.photos = append(a.photos, p)

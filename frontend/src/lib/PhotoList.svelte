@@ -11,12 +11,23 @@
     onselect: (ids: Set<string>) => void
     onadd: (folder: boolean) => void
     onremove: (ids: string[]) => void
+    onclear: () => void
   }
-  let { photos, current, selected, onopen, onselect, onadd, onremove }: Props = $props()
+  let { photos, current, selected, onopen, onselect, onadd, onremove, onclear }: Props = $props()
+  let sure = $state(false)
+  let list = $state<HTMLElement>()
+  $effect(() => {
+    void current
+    const on = list?.querySelector<HTMLElement>('[aria-current="true"]')
+    on?.scrollIntoView({ block: 'nearest' })
+    if (document.activeElement?.matches('#photos .open')) on?.focus({ preventScroll: true })
+  })
   const all = $derived(photos.length > 0 && photos.every((p) => selected.has(p.id)))
 
-  const count = (p: Photo) => (p.versions ?? []).filter((v) => !v.details).length
-
+  function about(p: Photo) {
+    const n = (p.versions ?? []).filter((v) => !v.details).length
+    return `${p.name}, ${n ? plural(n, 'version') : 'no versions yet'}${p.pickedId ? ', best picked' : ''}`
+  }
   function toggle(id: string) {
     const next = new Set(selected)
     if (!next.delete(id)) next.add(id)
@@ -24,55 +35,56 @@
   }
 </script>
 
-<aside id="photos" data-file-drop-target>
-  <h1>PicMend</h1>
+<aside id="photos" data-file-drop-target aria-label="Photos">
   {#if photos.length}
-    <div class="all">
-      <label><input type="checkbox" checked={all} indeterminate={!all && selected.size > 0} onchange={() => onselect(all ? new Set() : new Set(photos.map((p) => p.id)))} />
-        {selected.size} of {photos.length} selected</label>
-      {#if selected.size}<button class="plain small" onclick={() => onremove([...selected])}>Take off list</button>{/if}
-    </div>
-    <ul>
-      {#each photos as p (p.id)}
-        <li class={{ on: p.id === current }}>
-          <input type="checkbox" checked={selected.has(p.id)} onchange={() => toggle(p.id)} aria-label="Select {p.name}" />
-          <button class="open" onclick={() => onopen(p.id)} aria-current={p.id === current} title="{p.folder}\{p.name}">
-            <img class="print" src={imageUrl(p, 320)} alt="" loading="lazy" draggable="false" />
-            <span class="text"><span class="file"><span class="head">{p.name.slice(0, -11)}</span><span>{p.name.slice(-11)}</span></span>
-              <span class="small">{count(p) ? plural(count(p), 'version') : 'No versions yet'}{p.pickedId ? ', best picked' : ''}</span></span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="empty">Drop photos or a folder here.</p>
+    <label class="all num" title="Select all photos for the next run"><input type="checkbox" checked={all} indeterminate={!all && selected.size > 0} onchange={() => onselect(all ? new Set() : new Set(photos.map((p) => p.id)))} />
+      <span><span class="sr">Selected: </span>{selected.size}/{photos.length}</span></label>
   {/if}
-  <div class="add">
-    <button onclick={() => onadd(false)}>Add photos</button>
-    <button onclick={() => onadd(true)}>Add folder</button>
+  <!-- With one selected photo, it is always the open one, so the boxes would only be noise. -->
+  <ul bind:this={list} class={{ picking: selected.size > 1 }}>
+    {#each photos as p (p.id)}
+      <li>
+        <button class={['open', { on: p.id === current }]} onclick={() => onopen(p.id)} aria-current={p.id === current} aria-label={about(p)} title="{about(p)}&#10;{p.folder}">
+          <img src={imageUrl(p, 320)} alt="" loading="lazy" draggable="false" />
+          {#if p.pickedId}<span class="dot"></span>{/if}
+        </button>
+        <input type="checkbox" checked={selected.has(p.id)} onchange={() => toggle(p.id)} aria-label="Select {p.name}" />
+        <button class="off" onclick={() => onremove([p.id])} aria-label="Take {p.name} off the list" title="Take off the list. The file stays on the disk">×</button>
+      </li>
+    {/each}
+  </ul>
+  <button class="add" popovertarget="list-menu" aria-label="Add photos and clear the list" title="Add photos and clear the list">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" /></svg>
+  </button>
+  <div class="menu" id="list-menu" popover ontoggle={() => (sure = false)}>
+    <button popovertarget="list-menu" onclick={() => onadd(false)}>Add photos</button>
+    <button popovertarget="list-menu" onclick={() => onadd(true)}>Add a folder</button>
+    {#if photos.length}
+      <button popovertarget="list-menu" disabled={!selected.size} onclick={() => onremove([...selected])}>Take {plural(selected.size, 'selected photo')} off the list</button>
+      <!-- The first click only asks. -->
+      {#if sure}<button popovertarget="list-menu" onclick={onclear}><strong>Really clear all {photos.length}?</strong></button>
+      {:else}<button onclick={() => (sure = true)}>Clear the list</button>{/if}
+      <p class="small quiet">Your files always stay on the disk.</p>
+    {/if}
   </div>
 </aside>
 
 <style>
-  aside { background: var(--side); color: #fff; display: flex; flex-direction: column; min-height: 0; }
-  aside :focus-visible { outline-color: #fff; }
-  h1 { font-size: 24px; font-weight: 700; line-height: 1; letter-spacing: -.02em; margin: 0; padding: 22px 18px 14px; }
-  .all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 0 18px 8px; min-height: 36px; font-size: 14px; }
-  .all label { display: flex; gap: 8px; align-items: center; }
-  ul { list-style: none; margin: 0; padding: 6px 18px 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin; scrollbar-color: #b4b4b4 transparent; }
+  aside { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 0; padding: 20px 0; }
+  .all { display: flex; gap: 6px; align-items: center; min-height: 40px; font-size: 14px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 6px 0; width: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; scrollbar-width: none; }
   li { position: relative; flex: none; }
-  li input { position: absolute; left: 10px; top: 10px; z-index: 1; box-shadow: 0 0 0 2px #fff; border-radius: 3px; }
-  .open { display: grid; gap: 7px; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; padding: 0; font-weight: 500; }
-  .open:hover:not(:disabled) { background: none; }
-  img { max-width: 132px; max-height: 120px; min-width: 60px; min-height: 40px; object-fit: contain; }
-  .on img { max-width: 100%; max-height: 150px; border-width: 6px; box-shadow: var(--lifted); }
-  .text { display: grid; min-width: 0; line-height: 1.3; }
-  .file { display: flex; white-space: pre; min-width: 0; }
-  .head { overflow: hidden; text-overflow: ellipsis; }
-  .on .file { font-weight: 700; }
-  .empty { padding: 6px 18px; flex: 1; }
-  .add { display: grid; gap: 8px; padding: 12px 18px 18px; }
-  .add button { min-height: 42px; border: 1.5px dashed #fff; border-radius: 6px; background: none; color: #fff; }
-  .add button:hover { background: rgb(0 0 0 / .18); }
-  :global(#photos.file-drop-target-active) { outline: 3px solid #fff; outline-offset: -3px; }
+  .open { scroll-margin: 8px; position: relative; display: block; width: 64px; height: 64px; min-height: 0; padding: 0; border: 0; border-radius: 12px; }
+  .open.on { outline: 3px solid var(--ink); outline-offset: 3px; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+  .dot { position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--pencil); border: 2px solid #fff; }
+  li input { position: absolute; left: 4px; top: 4px; box-shadow: 0 0 0 2px #fff; border-radius: 3px; opacity: 0; }
+  .off { position: absolute; right: 2px; top: 2px; min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1; opacity: 0; }
+  .picking input, li:hover input, li:hover .off, li input:focus-visible, .off:focus-visible { opacity: 1; }
+  .add { flex: none; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border-radius: 12px; anchor-name: --add; }
+  .add path { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  #list-menu { position-anchor: --add; left: calc(anchor(right) + 8px); top: anchor(top); margin: 0; position-try-fallbacks: --up; }
+  @position-try --up { top: auto; bottom: anchor(bottom); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :global(#photos.file-drop-target-active) { outline: 3px solid var(--ink); outline-offset: -3px; }
 </style>

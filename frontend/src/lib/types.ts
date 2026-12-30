@@ -25,6 +25,8 @@ export interface Photo {
   blackAndWhite: boolean
   stamp: number
   pickedId: string
+  /** From the saved list, not added just now. */
+  restored: boolean
   versions: Version[] | null
 }
 
@@ -47,6 +49,8 @@ export interface Scene {
   label: string
   hint: string
   text: string
+  /** Built-in text, if the user can change it. */
+  original?: string
   custom: boolean
 }
 
@@ -78,17 +82,40 @@ export interface Settings {
   runLimitUsd: number
   monthLimitUsd: number
   parallel: number
+  checkUpdates: boolean
   folder: string
+}
+
+export interface Build {
+  version: string
+  commit: string
+  /** Built with changes that are not in the commit. */
+  changed: boolean
+  date: string
+}
+
+export interface Update {
+  /** Empty if this build cannot update itself. */
+  state: '' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'restarting' | 'failed'
+  version: string
+  notes: string
+  progress: number
+  error: string
 }
 
 export interface AppState {
   photos: Photo[]
+  loading: boolean
   models: Model[]
   scenes: Scene[]
+  /** The complete prompts around the scenes, one per mode. */
+  rules: Scene[]
   settings: Settings
   spentUsd: number
   run: Run | null
   notice: { id: number; text: string }
+  build: Build
+  update: Update
 }
 
 export interface Order {

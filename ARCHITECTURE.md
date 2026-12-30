@@ -1,6 +1,6 @@
 # Architecture
 
-How PicMend 0.1 is built and why. For using the app see [README.md](README.md), for keys and limits see [docs/keys-and-budget.md](docs/keys-and-budget.md).
+How PicMend is built and why. For using the app see [README.md](README.md), for keys and limits see [docs/keys-and-budget.md](docs/keys-and-budget.md), for publishing a version see [docs/releases.md](docs/releases.md).
 
 ## Principles
 
@@ -43,6 +43,7 @@ flowchart TB
 | Package | Task | Must not do |
 |---|---|---|
 | `main.go`, `capture_*.go` | Creates the window, opens dialogs, receives dropped files, takes screenshots, allows only one running instance | Contain logic |
+| `update.go` | Connects the updater of Wails with the core | Decide when to update |
 | `internal/app` | The program itself: list of photos and versions, forecast, budget, runs, progress, HTTP API | Import Wails |
 | `internal/catalog` | Data: models with start prices and times, scenes, prompt texts | Access files or the network |
 | `internal/imaging` | Works on pixels and JPEG headers | Know models or providers |
@@ -63,11 +64,12 @@ The interface talks to the core with ordinary HTTP requests below `/api/`. In th
 | `GET /api/image/{id}` | A picture on the list; `?side=` returns a smaller preview |
 | `POST /api/plan` | Forecast for an order, free |
 | `POST /api/run`, `/api/stop` | Start and stop a run |
-| `POST /api/add`, `/api/remove` | Open a dialog and add photos; take photos off the list |
+| `POST /api/add`, `/api/remove`, `/api/clear` | Open a dialog and add photos; take photos off the list; empty the list |
 | `POST /api/pick`, `/api/details` | Mark the best version; make a missing `original-details` version |
-| `POST /api/settings` | Change settings and keys |
+| `POST /api/settings` | Change settings, keys and prompts |
 | `POST /api/check` | Test a key at the provider, free; saves nothing |
 | `POST /api/screenshot` | Save a picture of the window and return its path |
+| `POST /api/update` | Look for a new version, or install it and restart |
 | `POST /api/show`, `/api/refresh` | Show a file in Explorer; look for new versions |
 
 Errors are returned with status 422 and `{"error": "text for the user"}`.
@@ -157,13 +159,14 @@ The app data folder (`%APPDATA%\PicMend`) contains:
 
 | File | Content |
 |---|---|
-| `config.json` | Settings, prices, own scenes, and the keys as readable text |
+| `config.json` | Settings, prices, own scenes, changed prompts, and the keys as readable text |
+| `photos.json` | Paths of the photo list. `Restore` opens them at the start. A deleted photo is taken off, one in a missing folder stays hidden until the folder is back. Without this file, the list starts with the photos in the history |
 | `history.jsonl` | One line per job: photo, model, prompt, time, cost, result file |
 | `picks.json` | Best version of each photo |
 | `screenshots\` | Pictures of the window, made by the button, F8 or `PicMend.exe --screenshot` |
 | `rescued\` | Pictures that could not be saved next to the photo |
 
-The history is only appended to. A last line that was cut off by a crash is ignored when reading. If `config.json` or `picks.json` is damaged, PicMend does not start and does not overwrite it. The reason is written to `%APPDATA%\PicMend-error.txt`.
+The history is only appended to. A last line that was cut off by a crash is ignored when reading. If `config.json`, `photos.json` or `picks.json` is damaged, PicMend does not start and does not overwrite it. The reason is written to `%APPDATA%\PicMend-error.txt`.
 
 ## Original details
 
@@ -188,29 +191,48 @@ Only these 60 numbers come from the AI result. They contain no positions, so no 
 
 **OpenAI:** one request to `/images/edits`, the picture comes back in the answer. `Size` finds the size of about 4 megapixels, in multiples of 16, that fits the shape of the photo best.
 
+## Version and updates
+
+`build.ps1` writes the version and the build date into the program. Go adds the commit itself. `BuildInfo` in `internal/app/update.go` reads them.
+
+Only the release workflow also sets `updateURL` and `updateKey`, so only released versions look for updates:
+
+1. The workflow signs `PicMend-windows-amd64.exe` and describes it in `manifest.json`. Both are files of the release.
+2. PicMend reads the `manifest.json` of the newest release at the start, or when the user asks.
+3. On the button, Wails downloads the file and checks its digest and signature with the built-in public key. A wrong file is deleted.
+4. PicMend closes, a helper swaps the file and starts the new version. If that fails, the helper puts the old file back.
+
+A run is never interrupted: `InstallUpdate` refuses during a run, and `Start` refuses during the restart. If a run was started during the download, the restart waits until the user asks again.
+
+In the workflow, the job that builds with the npm packages cannot read the private key or write to the repository. A second job signs and publishes.
+
 ## Prompts
 
-A prompt is built from fixed rules (add nothing, remove nothing, do not beautify), the text of the scene and the user's note. The scenes name **no objects** on purpose: an early prompt named objects, and a model added objects that were not in the photo. Own scenes replace only the scene text, never the rules.
+A prompt is built from the rules of the mode (add nothing, remove nothing, do not beautify), the text of the scene in place of `{kind}`, and the user's note. The user can change every built-in text. `config.json` keeps only texts that differ, so a reset gives exactly the old prompt and finds results that were already paid for. The scenes name **no objects** on purpose: an early prompt named objects, and a model added objects that were not in the photo. Own scenes replace only the scene text, never the rules.
 
 ## Interface
 
 | File | Task |
 |---|---|
 | `App.svelte` | Loads the state, holds the selection, connects everything |
-| `PhotoList.svelte` | Photos and selection for the run |
+| `PhotoList.svelte` | Photos as tiles, selection for the run, menu to add and clear |
 | `Stage.svelte` | Slider, side by side, all versions; zoom and pan |
-| `Pane.svelte` | One picture at the shared zoom and position |
-| `Loupe.svelte` | The same spot in all versions |
-| `Strip.svelte` | Versions of the photo as small prints, red ring around the best one |
+| `Pane.svelte` | One picture at the shared zoom and position, with the frame around the chosen spot |
+| `Strip.svelte` | Versions as tiles that all show the chosen spot, red ring around the best one |
 | `Setup.svelte`, `Progress.svelte` | Order with forecast; running jobs |
-| `SettingsDialog.svelte` | Keys, budget, prices, own scenes |
+| `Prompts.svelte` | Every prompt with edit and reset, own scenes |
+| `BlindTest.svelte`, `blind.ts` | Rating without model names; random order and ranking. Answers are possible only when both pictures are loaded |
+| `Notice.svelte`, `Link.svelte` | What is sent to the providers; links that open in the user's browser. `isProviderPage` in `api.go` allows only pages of Replicate and OpenAI |
+| `About.svelte` | Version, commit, build date and updates |
+| `Shortcuts.svelte` | Help with all keys, made from the table `shortcuts` in `App.svelte`, which also runs them |
+| `SettingsDialog.svelte` | Keys, budget, prices |
 | `lib/api.ts`, `lib/types.ts` | Requests, and the types of the Go structs, kept in step by hand |
 
 Zoom and position are fractions of the photo, not pixels. All versions are laid exactly over the original, even if a model returned another size.
 
-Photos look like paper prints. The white border is drawn around the picture and is part of the zoom, so it disappears when you zoom in. `fitWidth` in `lib/format.ts` leaves the room for it. `Pane` and `Stage` must both use it, otherwise clicks hit the wrong spot.
+`Pane` and `Stage` must both use `fitWidth` from `lib/format.ts`, otherwise clicks hit the wrong spot. `crop` in the same file places the photo in the tiles and the frame in the photo, so both always show the same part.
 
-The surroundings are neutral grey, because colored or black surroundings change how skin tones are judged. Red is used only for the best version.
+The window is one light surface without panels, so that the photo gets the room. It is neutral, because colored or black surroundings change how skin tones are judged. Light surroundings make a photo look darker, so the menu can switch to middle grey (`:root.grey` in `app.css`). Red is used only for the best version.
 
 ## Concurrency
 
@@ -224,6 +246,8 @@ The surroundings are neutral grey, because colored or black surroundings change 
 - Uploads contain no metadata and always have the name `photo.jpg`.
 - `picmend-dev` does open a port, but only on `127.0.0.1`. It refuses other host names and requests from other web pages.
 
+- Updates are installed only with a valid signature. Without the public key in the program there are no updates at all.
+
 ## Tests
 
 `go test ./internal/...` needs no keys and costs nothing. The providers run against local test servers.
@@ -232,15 +256,15 @@ The surroundings are neutral grey, because colored or black surroundings change 
 |---|---|
 | `imaging` | A tint is removed, invented objects do not get in, brightness stays, all EXIF orientations, damaged headers, no overwriting |
 | `provider` | Settings, retry only after 429, refusal is not repeated, cancel and cleanup, changed models, no key in error texts |
-| `app` | File names, never pay twice (also after a restart), budget with too low a forecast, stop, rejected key, no keys in the state |
+| `app` | File names, never pay twice (also after a restart), budget with too low a forecast, stop, rejected key, no keys in the state, no update during a run |
 
-`npm run check` checks the types of the interface. Not tested automatically: `main.go`, the interface itself and the real providers.
+`npm run check` checks the types of the interface. Not tested automatically: `main.go`, `update.go`, the interface itself and the real providers.
 
 ## How to extend
 
 **A new Replicate model:** add an entry to `Models()` in `catalog/models.go`. `ImageKey`, `ImageList` and `Input` must match the API page of the model. Set `Community` for models that need a version ID, `NoColorFix` if the model does not correct colors, and `FixedShapes` if it knows only certain proportions. Do not change the `ID` later, because file names depend on it.
 
-**A new scene:** add it to `Scenes()` in `catalog/prompts.go`, or in the settings without any code.
+**A new scene:** add it to `Scenes()` in `catalog/prompts.go`, or in the prompts dialog without any code.
 
 **A new provider:** implement `provider.Provider`, add it to `realProvider` and `models` in `app.go`, and add its key to `Config`, the settings and the check in `prepare`.
 
@@ -261,7 +285,7 @@ The surroundings are neutral grey, because colored or black surroundings change 
 - The cost of Replicate jobs is an estimate from the price table. Failed and stopped Replicate jobs count as $0, although they may have been charged.
 - A model without a price is not covered by the limits. The forecast warns about it.
 - A picture in `rescued\` does not count as finished. The same order would pay for it again.
-- The list of photos and the current run are only in memory. After a restart, photos have to be added again. Finished results are found again.
+- The current run is only in memory. After a restart, unfinished pictures have to be started again.
 - Folders are not searched recursively. Only JPEG and PNG are supported.
 - Two photos with the same name but different endings, such as `a.jpg` and `a.png`, share their versions.
 - The metadata of results does not contain the model and prompt yet. They are in `history.jsonl`.

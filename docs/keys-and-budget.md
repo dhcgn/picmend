@@ -13,7 +13,7 @@ So protect the keys at the provider. If somebody gets one, the damage is then li
 
 ## OpenAI
 
-1. Create a project only for PicMend and a key in it.
+1. Create a project only for PicMend and a key in it: <https://platform.openai.com/api-keys>
 2. Open the limits of the project, set a monthly spend limit and turn on **Enforce a hard limit**. If your project offers it, you can also set a hard limit for the key itself.
 3. A spend alert is not enough. It only sends a message.
 
@@ -23,7 +23,7 @@ When the limit is reached, OpenAI refuses requests and PicMend shows the message
 
 We found no monthly limit at Replicate, so the credit is the limit:
 
-1. Create a token only for PicMend.
+1. Create a token only for PicMend: <https://replicate.com/account/api-tokens>
 2. Buy a small amount of prepaid credit.
 3. Keep **auto reload off**.
 

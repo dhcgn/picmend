@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BORDER, fitWidth } from './format'
+  import { fitWidth, type Part } from './format'
   import type { View } from './types'
 
   interface Props {
@@ -10,8 +10,10 @@
     view: View
     /** Shows only the part to the right of this position (0 to 1). */
     clip?: number
+    /** Frame around the part that the tiles show. */
+    mark?: Part | null
   }
-  let { src, alt, ratio, view, clip }: Props = $props()
+  let { src, alt, ratio, view, clip, mark }: Props = $props()
 
   let w = $state(0)
   let h = $state(0)
@@ -23,13 +25,15 @@
 
 <div class="pane" bind:clientWidth={w} bind:clientHeight={h} style:clip-path={clip === undefined ? undefined : `inset(0 0 0 ${clip * 100}%)`}>
   {#if w && h}
-    <img {src} {alt} draggable="false" class={{ base: clip === undefined }} style:--border="{BORDER}px" style:width="{width}px" style:height="{height}px" style:transform="translate({left}px, {top}px)" />
+    <img {src} {alt} draggable="false" style:width="{width}px" style:height="{height}px" style:transform="translate({left}px, {top}px)" />
+    {#if mark}
+      <span class="mark" style:left="{left + mark.left * width}px" style:top="{top + mark.top * height}px" style:width="{mark.width * width}px" style:height="{mark.height * height}px"></span>
+    {/if}
   {/if}
 </div>
 
 <style>
   .pane { position: absolute; inset: 0; overflow: hidden; }
-  img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; box-shadow: 0 0 0 var(--border) #fff; }
-  /* Only the lower picture has the shadow, otherwise it would be twice as dark on one side. */
-  .base { box-shadow: 0 0 0 var(--border) #fff, 0 3px 11px var(--border) rgb(0 0 0 / .45); }
+  img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+  .mark { position: absolute; border: 2px solid #fff; border-radius: 10px; box-shadow: 0 0 0 1px rgb(0 0 0 / .5), inset 0 0 0 1px rgb(0 0 0 / .3); pointer-events: none; }
 </style>

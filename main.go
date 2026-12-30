@@ -33,6 +33,7 @@ func main() {
 		log.Fatal(err)
 	}
 	core := app.New(s)
+	core.Build = app.BuildInfo(version, buildDate)
 	api := core.Handler()
 
 	var window *application.WebviewWindow
@@ -81,7 +82,11 @@ func main() {
 		log.Fatal("PicMend is not running, so there is no window to show.")
 	}
 
+	if err := addUpdates(wails, core); err != nil {
+		log.Fatal(err) // only with a wrong build
+	}
 	core.Capture = func() (image.Image, error) { return capture(window) }
+	core.Open = wails.Browser.OpenURL
 	core.Pick = func(folder bool) ([]string, error) {
 		d := wails.Dialog.OpenFile().AttachToWindow(window)
 		if folder {
@@ -97,17 +102,20 @@ func main() {
 	}
 
 	window = wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "PicMend", Width: 1500, Height: 940, MinWidth: 1080, MinHeight: 680,
-		BackgroundColour: application.NewRGB(130, 130, 130),
+		Title: title(core.Build), Width: 1500, Height: 940, MinWidth: 1080, MinHeight: 680,
+		BackgroundColour: application.NewRGB(233, 233, 233),
 		EnableFileDrop:   true,
 	})
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		files := e.Context().DroppedFiles()
 		go core.AddPaths(files)
 	})
-	if len(os.Args) > 1 {
-		go core.AddPaths(os.Args[1:])
-	}
+	go func() {
+		core.Restore()
+		if len(os.Args) > 1 {
+			core.AddPaths(os.Args[1:])
+		}
+	}()
 
 	if err := wails.Run(); err != nil {
 		log.Fatal(err)

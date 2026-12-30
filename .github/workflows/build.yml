@@ -1,0 +1,130 @@
+# Every push and pull request: test and build PicMend.exe for Windows.
+# A tag such as v1.2.3 also signs it and publishes a release, which installed versions offer as an update.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Look for keys, photos and personal data
+        shell: bash
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid
+        run: sh .githooks/pre-commit
+
+      - name: Test and build
+        env:
+          UPDATE_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          $options = @{ Output = 'bin\PicMend-windows-amd64.exe' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'A release tag looks like v1.2.3.' }
+            $options.Version = $Matches[1]
+            if (-not $env:UPDATE_KEY) { throw 'The variable UPDATE_PUBLIC_KEY is missing. See docs/releases.md.' }
+            # The program needs the key without the first and last line of the file.
+            $options.UpdateKey = ($env:UPDATE_KEY -split '\s*\n' -notmatch '^-') -join ''
+            $options.UpdateUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/manifest.json"
+          }
+          ./build.ps1 @options
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'The build changed files. Run build.ps1 and commit them.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PicMend-windows-amd64
+          path: bin/PicMend-windows-amd64.exe
+          if-no-files-found: error
+
+  # Only this job can write to the repository and read the private key. It runs none of the npm packages.
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: PicMend-windows-amd64
+          path: release
+
+      - name: Install the signing tool of Wails
+        run: |
+          $wails = go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$wails"
+          if ($LASTEXITCODE -ne 0) { throw 'The signing tool was not installed.' }
+
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+          PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not $env:PRIVATE_KEY) { throw 'The secret UPDATE_PRIVATE_KEY is missing. See docs/releases.md.' }
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $wails3 = Join-Path (go env GOPATH) 'bin\wails3.exe'
+          $key = Join-Path $env:RUNNER_TEMP 'update.key'
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+
+          # The text of the tag is shown on GitHub and in the app.
+          gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' | Set-Variable ref
+          $type, $sha = $ref -split ' '
+          gh api "repos/$env:GITHUB_REPOSITORY/git/$($type)s/$sha" --jq '.message' | Set-Content $notes
+
+          Set-Location release
+          try {
+            Set-Content $key $env:PRIVATE_KEY
+            & $wails3 updater manifest -version $version -name "PicMend $version" -notes-file $notes -key $key `
+              -url-prefix "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag" -output manifest.json PicMend-windows-amd64.exe
+          }
+          finally { Remove-Item $key -ErrorAction Ignore }
+          # Fails if the two keys do not belong together. Installed versions would refuse the update.
+          $public = Join-Path $env:RUNNER_TEMP 'update.pub'
+          Set-Content $public $env:PUBLIC_KEY
+          & $wails3 updater verify -manifest manifest.json -publickey $public
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --title "PicMend $version" --notes-file $notes PicMend-windows-amd64.exe manifest.json

@@ -4,17 +4,26 @@ import "strings"
 
 // Scene adapts the restoration prompt to a kind of photo.
 type Scene struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Hint   string `json:"hint"`
-	Text   string `json:"text"`
-	Custom bool   `json:"custom"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Hint     string `json:"hint"`
+	Text     string `json:"text"`
+	Original string `json:"original,omitempty"` // built-in text, if the user can change it
+	Custom   bool   `json:"custom"`
 }
 
 // Scenes returns the built-in scenes. The texts name no objects on purpose: a prompt
 // that named objects made a model add objects that were not in the photo.
 func Scenes() []Scene {
 	return []Scene{
+		{
+			ID: "general", Label: "Most photos", Hint: "Corrects only what is really wrong. A good start if you are not sure",
+			Text: "Correct color and contrast only where they are really wrong, and only as much as needed. What already looks right stays unchanged. " +
+				"If the whole photo has a color cast from aging, film or flash, remove it, whatever its color, until whites and greys are neutral and skin looks natural. Colored light that belongs to the scene stays. " +
+				"If the photo is faded, with grey blacks and dull whites, restore the lost contrast. If the contrast is already strong, do not increase it. " +
+				"Do not make bright areas brighter or dark areas darker. Overexposed and very dark areas without detail stay without detail. " +
+				"Strong colors stay strong, and muted colors do not become vivid.",
+		},
 		{
 			ID: "purple", Label: "Faded, purple tint", Hint: "Typical for color prints from the 1970s and 1980s",
 			Text: "Remove the purple and magenta color cast caused by aging, especially in dark areas and hair. Restore neutral whites, neutral blacks and natural skin and hair colors. Restore the contrast that was lost through fading.",
@@ -44,12 +53,21 @@ const rules = `Everything else must stay identical, as if the result were laid e
 - Keep every face, expression, skin texture, body, hand, hair, fabric, background and any text exactly as it is, in the same position and with the same framing.
 - Where the input is blurred, soft or grainy, leave it blurred, soft or grainy. Do not guess or draw missing detail.`
 
-// RestorePrompt builds the complete prompt for a restoration.
-func RestorePrompt(scene Scene, note string) string {
-	p := `Clean and correct this scan of an old photo. This is archival conservation, not a creative edit.
+// KindMark is the place for the text of the scene.
+const KindMark = "{kind}"
+
+// Rules returns the complete prompts, one per mode. The ID is the mode.
+func Rules() []Scene {
+	return []Scene{
+		{ID: string(Restore), Label: "Rules for restoring", Hint: "Used for every restoration. " + KindMark + " is replaced with the text of the chosen kind of photo.", Text: restore},
+		{ID: string(Colorize), Label: "Rules for colorizing", Hint: "Used for every colorized photo.", Text: colorize},
+	}
+}
+
+const restore = `Clean and correct this scan of an old photo. This is archival conservation, not a creative edit.
 
 Make ONLY these changes:
-- ` + strings.TrimSpace(scene.Text) + `
+- ` + KindMark + `
 - Remove dust specks, scratches and stains that lie on the surface of the photo.
 
 ` + rules + `
@@ -57,15 +75,8 @@ Make ONLY these changes:
 
 If you are not sure whether something is damage on the paper or a real part of the scene, leave it unchanged.
 If the input is black and white, keep it black and white.`
-	if note = strings.TrimSpace(note); note != "" {
-		p += "\n\nAbout this photo: " + note
-	}
-	return p
-}
 
-// ColorizePrompt builds the complete prompt for colorizing.
-func ColorizePrompt(note string) string {
-	p := `Colorize this black and white photograph.
+const colorize = `Colorize this black and white photograph.
 
 Make ONLY this change: add natural, realistic color to what is already visible.
 - Natural skin with small variations, realistic hair, believable materials.
@@ -77,8 +88,15 @@ Make ONLY this change: add natural, realistic color to what is already visible.
 ` + rules + `
 - Keep brightness, contrast, blur and grain.
 - Do not repair, sharpen, smooth, retouch, beautify, relight, crop, rotate or modernize.`
-	if note = strings.TrimSpace(note); note != "" {
-		p += "\n\nKnown facts about this photo, use these colors: " + note
+
+// Prompt builds what the AI gets: the rules with the scene, and the user's note at the end.
+func Prompt(rules, scene Scene, note string) string {
+	p := strings.ReplaceAll(rules.Text, KindMark, strings.TrimSpace(scene.Text))
+	if note = strings.TrimSpace(note); note == "" {
+		return p
 	}
-	return p
+	if rules.ID == string(Colorize) {
+		return p + "\n\nKnown facts about this photo, use these colors: " + note
+	}
+	return p + "\n\nAbout this photo: " + note
 }

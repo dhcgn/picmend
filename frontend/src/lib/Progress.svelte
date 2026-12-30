@@ -44,20 +44,19 @@
 </div>
 
 <style>
-  .progress { display: flex; flex-direction: column; min-height: 100%; padding: 20px 22px 0; }
-  h2 { font-size: 26px; letter-spacing: -.02em; }
+  .progress { display: flex; flex-direction: column; min-height: 100%; padding: 25px 24px 0 8px; }
   .bar { display: block; height: 5px; border-radius: 6px; overflow: hidden; background: var(--line); }
-  .bar.big { height: 12px; margin: 14px 0 8px; }
+  .bar.big { height: 8px; margin: 14px 0 8px; }
   i { display: block; height: 100%; background: var(--ink); transition: width .35s linear; }
   .total { font-size: 16px; margin-bottom: 14px; }
   ul { list-style: none; margin: 0; padding: 0 0 14px; }
   li { border-top: 1px solid var(--line); padding: 9px 0; }
   .job { display: grid; width: 100%; gap: 1px; border: 0; border-radius: 4px; background: none; padding: 0; text-align: left; font-weight: 400; }
-  .job:hover:not(:disabled) { background: none; }
+  .job:hover:not(:disabled) { background: none; box-shadow: none; }
   .row { display: flex; justify-content: space-between; gap: 8px; }
   .model { font-weight: 600; }
   .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .job .bar { margin-top: 5px; }
-  .problem { background: #e4e4e4; border-radius: 8px; padding: 8px 11px; margin-top: 6px; user-select: text; }
-  .foot { position: sticky; bottom: 0; margin: auto -22px 0; padding: 14px 22px 18px; background: var(--panel); border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .problem { background: rgb(255 255 255 / .6); border-radius: 10px; padding: 9px 12px; margin-top: 6px; user-select: text; }
+  .foot { position: sticky; bottom: 0; margin-top: auto; padding: 14px 0 18px; background: var(--ground); display: grid; gap: 8px; }
 </style>

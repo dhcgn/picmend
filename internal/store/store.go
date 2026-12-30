@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,8 @@ type Config struct {
 	MaxUploadSide int                `json:"max_upload_side"`
 	Prices        map[string]float64 `json:"prices_usd"`
 	Scenes        []catalog.Scene    `json:"custom_scenes"`
+	Prompts       map[string]string  `json:"changed_prompts,omitempty"` // only prompts that differ from the original
+	NoUpdateCheck bool               `json:"no_update_check,omitempty"` // do not look for a new version at start
 }
 
 func defaults() Config {
@@ -58,6 +61,7 @@ type Store struct {
 	config  Config
 	history []Entry
 	picks   map[string]string // photo path -> picked version path
+	photos  []string          // paths of the photo list
 }
 
 // DefaultDir is %APPDATA%\PicMend on Windows.
@@ -84,12 +88,31 @@ func Open(dir string) (*Store, error) {
 	if err := readJSON(s.path("picks.json"), &s.picks); err != nil {
 		return nil, err
 	}
+	if err := s.readHistory(); err != nil {
+		return nil, err
+	}
+	if err := readJSON(s.path("photos.json"), &s.photos); err != nil {
+		return nil, err
+	}
+	if s.photos == nil {
+		// There was no saved list yet: start with the photos that were processed before.
+		s.photos = []string{}
+		for _, e := range s.history {
+			if _, err := os.Stat(e.Photo); err == nil && e.Status == "done" && !slices.Contains(s.photos, e.Photo) {
+				s.photos = append(s.photos, e.Photo)
+			}
+		}
+	}
+	return s, nil
+}
+
+func (s *Store) readHistory() error {
 	f, err := os.Open(s.path("history.jsonl"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer f.Close()
 	lines := bufio.NewScanner(f)
@@ -100,7 +123,47 @@ func Open(dir string) (*Store, error) {
 			s.history = append(s.history, e)
 		}
 	}
-	return s, lines.Err()
+	return lines.Err()
+}
+
+// Photos returns the paths on the saved photo list.
+func (s *Store) Photos() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.photos)
+}
+
+// Listed reports whether a photo is on the saved list.
+func (s *Store) Listed(photo string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.photos, photo)
+}
+
+// List puts a photo on the saved list.
+func (s *Store) List(photo string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.Contains(s.photos, photo) {
+		return nil
+	}
+	s.photos = append(s.photos, photo)
+	return writeJSON(s.path("photos.json"), s.photos)
+}
+
+// Unlist takes photos off the saved list, or all of them if none is named. The history
+// stays: it holds the costs of the month and the results that were already paid for.
+func (s *Store) Unlist(photos ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := []string{}
+	for _, p := range s.photos {
+		if len(photos) > 0 && !slices.Contains(photos, p) {
+			kept = append(kept, p)
+		}
+	}
+	s.photos = kept
+	return writeJSON(s.path("photos.json"), s.photos)
 }
 
 func (s *Store) path(name string) string { return filepath.Join(s.Dir, name) }
@@ -145,6 +208,7 @@ func (s *Store) copyConfig() Config {
 		c.Prices[k] = v
 	}
 	c.Scenes = slices.Clone(s.config.Scenes)
+	c.Prompts = maps.Clone(s.config.Prompts)
 	return c
 }
 

@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,16 +28,24 @@ type App struct {
 
 	// Pick opens a file or folder dialog. It is set by the window.
 	Pick func(folder bool) ([]string, error)
+	// Open shows a web page in the user's browser. It is set by the window.
+	Open func(url string) error
 	// Capture takes a picture of the window. It is set by the window.
 	Capture func() (image.Image, error)
 	// NewProvider can be replaced for tests and the demo mode.
 	NewProvider func(name string, c store.Config) (provider.Provider, error)
 
-	mu     sync.Mutex
-	photos []*Photo
-	run    *run
-	notice Notice
-	thumbs thumbCache
+	// Build is shown in the settings.
+	Build Build
+
+	mu      sync.Mutex
+	photos  []*Photo
+	loading bool
+	run     *run
+	notice  Notice
+	thumbs  thumbCache
+	updater Updater
+	update  Update
 }
 
 // New returns an app that uses the given storage.
@@ -69,29 +78,35 @@ type Settings struct {
 	RunLimitUSD     float64 `json:"runLimitUsd"`
 	MonthLimitUSD   float64 `json:"monthLimitUsd"`
 	Parallel        int     `json:"parallel"`
+	CheckUpdates    bool    `json:"checkUpdates"`
 	Folder          string  `json:"folder"`
 }
 
 // State is everything the interface shows.
 type State struct {
 	Photos   []*Photo        `json:"photos"`
+	Loading  bool            `json:"loading"` // the saved list is still being opened
 	Models   []ModelState    `json:"models"`
 	Scenes   []catalog.Scene `json:"scenes"`
+	Rules    []catalog.Scene `json:"rules"` // the complete prompts around the scenes
 	Settings Settings        `json:"settings"`
 	SpentUSD float64         `json:"spentUsd"`
 	Run      *RunState       `json:"run"`
 	Notice   Notice          `json:"notice"`
+	Build    Build           `json:"build"`
+	Update   Update          `json:"update"`
 }
 
 // State returns a copy of the current state.
 func (a *App) State() State {
 	c := a.store.Config()
 	st := State{
-		Models: a.models(c), Scenes: scenes(c), SpentUSD: a.store.SpentThisMonth(time.Now()),
+		Models: a.models(c), Scenes: scenes(c), Rules: withChanges(catalog.Rules(), c), SpentUSD: a.store.SpentThisMonth(time.Now()),
 		Settings: Settings{
 			HasReplicateKey: c.ReplicateKey != "", HasOpenAIKey: c.OpenAIKey != "",
-			RunLimitUSD: c.RunLimitUSD, MonthLimitUSD: c.MonthLimitUSD, Parallel: c.Parallel, Folder: a.store.Dir,
+			RunLimitUSD: c.RunLimitUSD, MonthLimitUSD: c.MonthLimitUSD, Parallel: c.Parallel, CheckUpdates: !c.NoUpdateCheck, Folder: a.store.Dir,
 		},
+		Build: a.Build,
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -100,7 +115,7 @@ func (a *App) State() State {
 		cp := *p
 		st.Photos[i] = &cp
 	}
-	st.Notice = a.notice
+	st.Notice, st.Loading, st.Update = a.notice, a.loading, a.update
 	if a.run != nil {
 		st.Run = a.run.state(time.Now())
 	}
@@ -120,12 +135,23 @@ func (a *App) models(c store.Config) []ModelState {
 }
 
 func scenes(c store.Config) []catalog.Scene {
-	out := catalog.Scenes()
+	out := withChanges(catalog.Scenes(), c)
 	for _, s := range c.Scenes {
 		s.Custom = true
 		out = append(out, s)
 	}
 	return out
+}
+
+// withChanges puts the user's texts in place of the built-in ones and keeps the originals for a reset.
+func withChanges(list []catalog.Scene, c store.Config) []catalog.Scene {
+	for i := range list {
+		list[i].Original = list[i].Text
+		if text := c.Prompts[list[i].ID]; text != "" {
+			list[i].Text = text
+		}
+	}
+	return list
 }
 
 // SettingsChange has only the values that should change.
@@ -135,8 +161,10 @@ type SettingsChange struct {
 	RunLimitUSD   *float64           `json:"runLimitUsd"`
 	MonthLimitUSD *float64           `json:"monthLimitUsd"`
 	Parallel      *int               `json:"parallel"`
+	CheckUpdates  *bool              `json:"checkUpdates"`
 	Prices        map[string]float64 `json:"prices"`
 	Scenes        *[]catalog.Scene   `json:"scenes"`
+	Prompts       map[string]string  `json:"prompts"` // built-in prompts by ID, the original text resets one
 }
 
 // ChangeSettings checks and saves settings.
@@ -170,6 +198,9 @@ func (a *App) ChangeSettings(ch SettingsChange) error {
 		if ch.Parallel != nil {
 			c.Parallel = min(8, max(1, *ch.Parallel))
 		}
+		if ch.CheckUpdates != nil {
+			c.NoUpdateCheck = !*ch.CheckUpdates
+		}
 		for id, price := range ch.Prices {
 			if _, ok := modelByID(id); !ok || !(price >= 0) || math.IsInf(price, 0) {
 				return errors.New("A price must be 0 or more.")
@@ -179,9 +210,9 @@ func (a *App) ChangeSettings(ch SettingsChange) error {
 		if ch.Scenes != nil {
 			c.Scenes = nil
 			for i, s := range *ch.Scenes {
-				s.Label, s.Text = strings.TrimSpace(s.Label), strings.TrimSpace(s.Text)
+				s.Label, s.Text, s.Original = strings.TrimSpace(s.Label), strings.TrimSpace(s.Text), ""
 				if s.Label == "" || s.Text == "" {
-					return errors.New("A scene needs a name and a text.")
+					return errors.New("Your own kind of photo needs a name and a text.")
 				}
 				if !strings.HasPrefix(s.ID, "custom-") {
 					s.ID = fmt.Sprintf("custom-%d-%d", time.Now().UnixMilli(), i)
@@ -189,25 +220,56 @@ func (a *App) ChangeSettings(ch SettingsChange) error {
 				c.Scenes = append(c.Scenes, s)
 			}
 		}
+		builtIn := append(catalog.Rules(), catalog.Scenes()...)
+		for id, text := range ch.Prompts {
+			i := slices.IndexFunc(builtIn, func(s catalog.Scene) bool { return s.ID == id })
+			text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+			switch {
+			case i < 0:
+				return errors.New("This prompt does not exist.")
+			case text == "":
+				return fmt.Errorf("The prompt \"%s\" is empty.", builtIn[i].Label)
+			case id == "restore" && !strings.Contains(text, catalog.KindMark):
+				return fmt.Errorf("The prompt \"%s\" needs %s. The text of the chosen kind of photo goes there.", builtIn[i].Label, catalog.KindMark)
+			case text == builtIn[i].Text:
+				delete(c.Prompts, id)
+			default:
+				if c.Prompts == nil {
+					c.Prompts = map[string]string{}
+				}
+				c.Prompts[id] = text
+			}
+		}
 		return nil
 	})
 }
 
 // RemovePhotos takes photos off the list. Files are not touched.
-func (a *App) RemovePhotos(ids []string) {
+func (a *App) RemovePhotos(ids []string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	kept := a.photos[:0:0]
+	var kept []*Photo
+	var gone []string
 	for _, p := range a.photos {
-		remove := false
-		for _, id := range ids {
-			remove = remove || id == p.ID
-		}
-		if !remove {
+		if slices.Contains(ids, p.ID) {
+			gone = append(gone, p.path)
+		} else {
 			kept = append(kept, p)
 		}
 	}
 	a.photos = kept
+	if gone == nil {
+		return nil
+	}
+	return a.store.Unlist(gone...)
+}
+
+// ClearPhotos empties the list, including photos that cannot be opened right now.
+func (a *App) ClearPhotos() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.photos = nil
+	return a.store.Unlist()
 }
 
 // PickVersion marks the best version of a photo. An empty version removes the mark.

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --test src/lib/*.test.ts",
     "build": "vite build"
   },
   "devDependencies": {

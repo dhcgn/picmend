@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -303,6 +304,110 @@ func TestScreenshot(t *testing.T) {
 	}
 }
 
+func TestGeneralSceneFitsBlackAndWhite(t *testing.T) {
+	a, dir := setup(t, &fakeProvider{})
+	savePhoto(t, filepath.Join(dir, "g.jpg"), true)
+	a.AddPaths([]string{dir})
+	o := Order{PhotoIDs: []string{a.State().Photos[0].ID}, ModelIDs: []string{flux}}
+	for scene, warns := range map[string]bool{"general": false, "purple": true} {
+		o.SceneID = scene
+		if p := a.Plan(o); strings.Contains(strings.Join(p.Warnings, " "), "Black and white") != warns {
+			t.Errorf("%s: %q", scene, p.Warnings)
+		}
+	}
+}
+
+func TestPhotoListIsSaved(t *testing.T) {
+	a, dir := setup(t, &fakeProvider{})
+	usb := filepath.Join(dir, "usb")
+	_ = os.Mkdir(usb, 0o755)
+	one, two, three := filepath.Join(dir, "1.jpg"), filepath.Join(dir, "2.jpg"), filepath.Join(usb, "3.jpg")
+	for _, p := range []string{one, two, three} {
+		savePhoto(t, p, false)
+	}
+	a.AddPaths([]string{one, two, three})
+	restart := func(want ...string) *App {
+		t.Helper()
+		s, err := store.Open(a.store.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := New(s)
+		b.Restore()
+		var got []string
+		for _, p := range b.State().Photos {
+			got = append(got, p.Name)
+			if !p.Restored {
+				t.Errorf("%s would be selected like a new photo", p.Name)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%v, want %v", got, want)
+		}
+		return b
+	}
+	b := restart("1.jpg", "2.jpg", "3.jpg")
+	if err := b.RemovePhotos([]string{b.State().Photos[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	exists(t, one)
+	restart("2.jpg", "3.jpg")
+	// A deleted photo is forgotten, one on a missing drive comes back.
+	_ = os.Remove(two)
+	if err := os.Rename(usb, usb+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	_ = os.Rename(usb+"-away", usb)
+	savePhoto(t, two, false)
+	b = restart("3.jpg")
+	if err := b.ClearPhotos(); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	// Without a saved list, it starts with the photos that were processed before.
+	_ = a.store.Add(store.Entry{Photo: two, Status: "done"})
+	_ = a.store.Add(store.Entry{Photo: one, Status: "failed"})
+	restart()
+	_ = os.Remove(filepath.Join(a.store.Dir, "photos.json"))
+	restart("2.jpg")
+}
+
+func TestChangePrompts(t *testing.T) {
+	a, _ := setup(t, &fakeProvider{})
+	change := func(id, text string) error {
+		return a.ChangeSettings(SettingsChange{Prompts: map[string]string{id: text}})
+	}
+	prompt := func(mode catalog.Mode) string { return a.Plan(Order{Mode: mode, SceneID: "bw", Note: "N"}).Prompt }
+	restore, colorize := prompt(catalog.Restore), prompt(catalog.Colorize)
+	if !strings.Contains(restore, "in its original tone") || strings.Contains(restore, catalog.KindMark) {
+		t.Fatal(restore)
+	}
+	for id, bad := range map[string]string{"restore": "no mark", "bw": "  ", "unknown": "x"} {
+		if change(id, bad) == nil {
+			t.Errorf("%s accepted %q", id, bad)
+		}
+	}
+	for _, c := range [][2]string{{"restore", "R: {kind}"}, {"bw", "K"}, {"colorize", "C"}} {
+		if err := change(c[0], c[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, c := prompt(catalog.Restore), prompt(catalog.Colorize); r != "R: K\n\nAbout this photo: N" || !strings.HasPrefix(c, "C\n\n") {
+		t.Fatalf("%q %q", r, c)
+	}
+	// The original text resets a prompt, so results that were already paid for are found again.
+	st := a.State()
+	for _, s := range append(st.Rules, st.Scenes...) {
+		if err := change(s.ID, s.Original); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if prompt(catalog.Restore) != restore || prompt(catalog.Colorize) != colorize || len(a.store.Config().Prompts) != 0 {
+		t.Fatal("reset failed")
+	}
+}
+
 func TestStateHasNoKeys(t *testing.T) {
 	a, _ := setup(t, &fakeProvider{})
 	w := &strings.Builder{}
@@ -340,5 +445,18 @@ func TestProgressNeverFinishesEarly(t *testing.T) {
 			t.Fatalf("%v s: %v after %v", s, p, last)
 		}
 		last = p
+	}
+}
+
+func TestOnlyProviderPagesOpen(t *testing.T) {
+	for _, s := range []string{"https://replicate.com/account/api-tokens", "https://platform.openai.com/api-keys", "https://openai.com/policies/usage-policies/"} {
+		if !isProviderPage(s) {
+			t.Errorf("%s must open", s)
+		}
+	}
+	for _, s := range []string{"", "calc.exe", `C:\Windows\notepad.exe`, "file:///C:/x.exe", "http://replicate.com", "https://replicate.com.evil.example", "https://replicate.com@example.org/", "https://evil.example/replicate.com"} {
+		if isProviderPage(s) {
+			t.Errorf("%s must not open", s)
+		}
 	}
 }
