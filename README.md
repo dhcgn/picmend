@@ -5,7 +5,7 @@
 [![Downloads](https://img.shields.io/github/downloads/dhcgn/picmend/latest/PicMend-windows-amd64.exe?displayAssetName=false&label=downloads%20of%20latest)](https://github.com/dhcgn/picmend/releases)
 [![Go version](https://img.shields.io/github/go-mod/go-version/dhcgn/picmend)](go.mod)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
-[![License: MIT](https://img.shields.io/github/license/dhcgn/picmend)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Restores and colorizes old photos with several AI models at once and compares the results.
 
@@ -173,4 +173,4 @@ They are in `docs/screenshots`. If you replace them, use drawn photos: `picmend-
 
 ## License
 
-[MIT](LICENSE). The font Instrument Sans inside the program has its own license, the [SIL Open Font License](https://github.com/Instrument/instrument-sans/blob/main/OFL.txt).
+[MIT](LICENSE). The font Instrument Sans inside the program has its own license, the [SIL Open Font License](https://github.com/Instrument/instrument-sans/blob/HEAD/OFL.txt).
