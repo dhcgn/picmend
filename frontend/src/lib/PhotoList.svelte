@@ -72,7 +72,7 @@
 <style>
   aside { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 0; padding: 20px 0; }
   .all { display: flex; gap: 6px; align-items: center; min-height: 40px; font-size: 14px; font-weight: 600; }
-  ul { list-style: none; margin: 0; padding: 6px 0; width: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; scrollbar-width: none; }
+  ul { list-style: none; margin: 0; padding: 6px 0; width: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; scrollbar-width: thin; scrollbar-gutter: stable both-edges; }
   li { position: relative; flex: none; }
   .open { scroll-margin: 8px; position: relative; display: block; width: 64px; height: 64px; min-height: 0; padding: 0; border: 0; border-radius: 12px; }
   .open.on { outline: 3px solid var(--ink); outline-offset: 3px; }

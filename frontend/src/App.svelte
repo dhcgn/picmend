@@ -37,6 +37,7 @@
   /** Shows only the original scan. */
   let scanOnly = $state(false)
   let closer = $state(1)
+  let fullElement = $state<Element | null>(null)
   let prompts = $state.raw<{ mode: Mode; sceneId: string; note: string } | null>(null)
   let blind = $state.raw<Pair[] | null>(null)
 
@@ -49,6 +50,8 @@
     })
   }
   const photo = $derived(app?.photos.find((p) => p.id === currentId) ?? (app?.loading ? null : app?.photos[0]) ?? null)
+  /** Only the photo, on the whole screen. */
+  const full = $derived(!!fullElement && !!photo)
   const versions = $derived(photo?.versions ?? [])
   const items = $derived(itemsOf(photo))
   const item = $derived(items.find((i) => i.version.id === versionId) ?? items[0] ?? null)
@@ -154,6 +157,11 @@
   const pick = () => { if (photo && right) void act(() => api.pick(photo.id, isBest ? '' : right.id)) }
   const resize = () => stage?.zoomTo(view.zoom === 1 ? stage.actualSize() : 1)
   const startBlind = () => { if (pairs.length > 1) blind = pairs }
+  /** Wails makes the window as large as the screen when the page asks for it. */
+  const toggleFull = () => act(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else if (photo) await document.documentElement.requestFullscreen()
+  })
   const showPrompts = () => (prompts = setup?.current() ?? null)
   async function togglePanel() {
     toggle('run')
@@ -171,13 +179,15 @@
     { key: '1', show: '1 2 3', text: 'Slider, side by side, all versions', run: () => arrange('slider') },
     { key: '2', run: () => arrange('side') },
     { key: '3', run: () => arrange('grid') },
+    { key: 'f', show: 'F', text: 'Full screen on or off', run: toggleFull },
+    { key: 'F11', run: toggleFull },
     { key: '', show: 'Space', text: 'Hold to see the original' }, // in Stage.svelte
     { key: 'b', show: 'B', text: 'Pick as best, or undo it', run: pick },
     { key: 'd', show: 'D', text: 'Original details on or off', run: () => { if (canDetails) detailed = !detailed } },
     { key: '+', show: '+ −', text: 'Tiles closer or wider', repeat: true, run: () => (closer = Math.min(20, closer + 1)) },
     { key: '-', repeat: true, run: () => (closer = Math.max(1, closer - 1)) },
     { key: 'z', show: 'Z', text: 'Real size or whole photo', run: resize },
-    { key: '', show: 'Esc', text: 'Leave the chosen spot' }, // in Stage.svelte
+    { key: '', show: 'Esc', text: 'Leave full screen or the chosen spot' }, // in the browser and in Stage.svelte
     { key: 't', show: 'T', text: 'Blind test', run: startBlind },
     { key: 'x', show: 'X', text: 'Select this photo for the run', run: () => select(false) },
     { key: 'Ctrl+a', show: 'Ctrl+A', text: 'Select all photos or none', run: () => select(true) },
@@ -224,6 +234,8 @@
     }
     const found = shortcuts.find((s) => s.key === name)
     if (!found?.run) return
+    // The side bars are not there in full screen.
+    if (full && (found.run === togglePanel || found.key === 'Ctrl+b')) return
     e.preventDefault()
     if (!e.repeat || found.repeat) found.run()
   }
@@ -255,6 +267,7 @@
 </script>
 
 <svelte:window onkeydown={key} onclick={clicked} />
+<svelte:document bind:fullscreenElement={fullElement} />
 
 {#snippet against()}
   {#if items.length > 1}
@@ -270,63 +283,84 @@
 {/snippet}
 
 {#if app}
-  <div class="app" inert={!!blind} style:grid-template-columns="{show.list ? '104px' : ''} minmax(0, 1fr) {show.run ? '324px' : ''}">
-    <div class="slot" hidden={!show.list}>
+  <div class="app" inert={!!blind} style:grid-template-columns="{show.list && !full ? '104px' : ''} minmax(0, 1fr) {show.run && !full ? '324px' : ''}">
+    <div class="slot" hidden={!show.list || full}>
       <PhotoList photos={app.photos} current={photo?.id ?? ''} {selected} onopen={open} onselect={(s) => (selected = s)}
         onadd={(folder) => act(() => api.add(folder))} onremove={(ids) => act(() => api.remove(ids))} onclear={() => act(api.clear)} />
     </div>
 
     <main id="stage" data-file-drop-target>
-      <header>
-        <button class="bare icon" aria-pressed={show.list} aria-label="Photo list" title="{show.list ? 'Hide' : 'Show'} the photo list (Ctrl+B)" onclick={() => toggle('list')}>
-          <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3" /><path d="M7 1v14" /></svg>
-        </button>
-        <h1 title={photo ? `${photo.folder}\\${photo.name}` : undefined}>{photo?.name ?? 'PicMend'}</h1>
-        {#if photo && items.length}
-          <div class="tabs" role="group" aria-label="How to compare">
-            <button title="1" aria-pressed={compare === 'slider'} onclick={() => arrange('slider')}>Slider</button>
-            <button title="2" aria-pressed={compare === 'side'} onclick={() => arrange('side')}>Side by side</button>
-            <button title="3" aria-pressed={compare === 'grid'} onclick={() => arrange('grid')}>All</button>
-            <button disabled={pairs.length < 2} onclick={startBlind}
-              title={pairs.length < 2 ? 'Needs at least two versions' : `Rate ${pairs.length} versions without seeing which model made them${selected.size > 1 ? ', from all selected photos' : ''} (T)`}>Blind test</button>
-          </div>
-        {/if}
-        <div class="right">
-          {#if app.update.version}<button class="bare" onclick={() => (aboutOpen = true)}>{app.update.state === 'downloading' ? `Updating, ${Math.round(app.update.progress * 100)} %` : `Update to ${app.update.version}`}</button>{/if}
-          {#if photo}<button class="bare" title={view.zoom === 1 ? 'Show the scan in its real size (Z)' : 'Show the whole photo (Z)'} onclick={resize}>{view.zoom === 1 ? '100 %' : 'Fit'}</button>{/if}
-          <button class="run" aria-expanded={show.run} title="{show.run ? 'Hide' : 'Show'} the panel on the right (N)" onclick={() => toggle('run')}>
-            {app.run?.active ? `Running, ${Math.round(app.run.progress * 100)} %` : show.run ? 'Hide panel' : 'New run'}</button>
-          <button class="bare icon more" popovertarget="more" aria-label="More" title="More">
-            <svg viewBox="0 0 20 4" width="20" height="4" aria-hidden="true"><circle cx="2" cy="2" r="2" /><circle cx="10" cy="2" r="2" /><circle cx="18" cy="2" r="2" /></svg>
-          </button>
-          <div class="menu" id="more" popover>
-            {#if right}<button popovertarget="more" onclick={() => act(() => api.show(right.id))}>Show this version in its folder</button>{/if}
-            <button popovertarget="more" onclick={showPrompts}>Prompts <span class="quiet small">P</span></button>
-            <button popovertarget="more" onclick={() => (grey = !grey)} title="Middle grey is better for judging colors">{grey ? 'Light background' : 'Grey background'} <span class="quiet small">G</span></button>
-            <button popovertarget="more" onclick={screenshot} title="Saves a picture of this window and copies its path, for example for an AI agent">Screenshot <span class="quiet small">F8</span></button>
-            <button popovertarget="more" onclick={() => (settingsOpen = true)}>Settings <span class="quiet small">S</span></button>
-            <button popovertarget="more" onclick={() => (helpOpen = true)}>Keyboard shortcuts <span class="quiet small">?</span></button>
-            <button popovertarget="more" onclick={() => (aboutOpen = true)}>Version {app.build.version} and updates <span class="quiet small">V</span></button>
-            <p class="small quiet">Wheel zooms, dragging moves. Click a face to see it in all versions. Hold Space for the original.</p>
-          </div>
+      {#if photo && full}
+        <div class="top">
+          <strong title={photo.folder}>{photo.name}</strong>
+          <span class="quiet num">{app.photos.indexOf(photo) + 1} of {app.photos.length}</span>
+          <span class="quiet">← → versions, ↑ ↓ photos</span>
+          <button class="bare" onclick={toggleFull}>Leave full screen <span class="quiet small">Esc</span></button>
         </div>
-      </header>
+      {:else}
+        <header>
+          <button class="bare icon" aria-pressed={show.list} aria-label="Photo list" title="{show.list ? 'Hide' : 'Show'} the photo list (Ctrl+B)" onclick={() => toggle('list')}>
+            <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3" /><path d="M7 1v14" /></svg>
+          </button>
+          <h1 title={photo ? `${photo.folder}\\${photo.name}` : undefined}>{photo?.name ?? 'PicMend'}</h1>
+          {#if photo && items.length}
+            <div class="tabs" role="group" aria-label="How to compare">
+              <button title="1" aria-pressed={compare === 'slider'} onclick={() => arrange('slider')}>Slider</button>
+              <button title="2" aria-pressed={compare === 'side'} onclick={() => arrange('side')}>Side by side</button>
+              <button title="3" aria-pressed={compare === 'grid'} onclick={() => arrange('grid')}>All</button>
+              <button disabled={pairs.length < 2} onclick={startBlind}
+                title={pairs.length < 2 ? 'Needs at least two versions' : `Rate ${pairs.length} versions without seeing which model made them${selected.size > 1 ? ', from all selected photos' : ''} (T)`}>Blind test</button>
+            </div>
+          {/if}
+          <div class="right">
+            {#if app.update.version}<button class="bare" onclick={() => (aboutOpen = true)}>{app.update.state === 'downloading' ? `Updating, ${Math.round(app.update.progress * 100)} %` : `Update to ${app.update.version}`}</button>{/if}
+            {#if photo}<button class="bare" title={view.zoom === 1 ? 'Show the scan in its real size (Z)' : 'Show the whole photo (Z)'} onclick={resize}>{view.zoom === 1 ? '100 %' : 'Fit'}</button>{/if}
+            {#if photo}
+              <button class="bare icon" aria-label="Full screen" title="Full screen (F)" onclick={toggleFull}>
+                <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M1 6V1h5M12 1h5v5M17 12v5h-5M6 17H1v-5" /></svg>
+              </button>
+            {/if}
+            {#if !show.run}
+              <button class="run" title="Show the panel on the right (N)" onclick={() => toggle('run')}>
+                {app.run?.active ? `Running, ${Math.round(app.run.progress * 100)} %` : 'New run'}</button>
+            {/if}
+            <button class="bare icon more" popovertarget="more" aria-label="More" title="More">
+              <svg viewBox="0 0 20 4" width="20" height="4" aria-hidden="true"><circle cx="2" cy="2" r="2" /><circle cx="10" cy="2" r="2" /><circle cx="18" cy="2" r="2" /></svg>
+            </button>
+            <div class="menu" id="more" popover>
+              {#if right}<button popovertarget="more" onclick={() => act(() => api.show(right.id))}>Show this version in its folder</button>{/if}
+              <button popovertarget="more" onclick={showPrompts}>Prompts <span class="quiet small">P</span></button>
+              <button popovertarget="more" onclick={() => (grey = !grey)} title="Middle grey is better for judging colors">{grey ? 'Light background' : 'Grey background'} <span class="quiet small">G</span></button>
+              <button popovertarget="more" onclick={screenshot} title="Saves a picture of this window and copies its path, for example for an AI agent">Screenshot <span class="quiet small">F8</span></button>
+              <button popovertarget="more" onclick={() => (settingsOpen = true)}>Settings <span class="quiet small">S</span></button>
+              <button popovertarget="more" onclick={() => (helpOpen = true)}>Keyboard shortcuts <span class="quiet small">?</span></button>
+              <button popovertarget="more" onclick={() => (aboutOpen = true)}>Version {app.build.version} and updates <span class="quiet small">V</span></button>
+              <p class="small quiet">Wheel zooms, dragging moves. Click a face to see it in all versions. Hold Space for the original.</p>
+            </div>
+            <button class="bare icon" aria-pressed={show.run} aria-label="Panel for new runs" title="{show.run ? 'Hide' : 'Show'} the panel on the right (N)" onclick={() => toggle('run')}>
+              <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3" /><path d="M13 1v14" /></svg>
+            </button>
+          </div>
+        </header>
+      {/if}
       {#if photo}
         <div class="photo">
-          <Stage bind:this={stage} {photo} {left} {right} all={shown} {compare} {mark} bind:view bind:spot={() => spot, look} onselect={choose} leftName={against} rightName={about} />
+          <Stage bind:this={stage} {photo} {left} {right} all={shown} {compare} mark={full ? null : mark} bind:view bind:spot={() => spot, look} onselect={choose} leftName={against} rightName={about} />
         </div>
-        <Strip {photo} {items} {detailed} current={right} spot={spot ?? middle} {closer} onselect={choose}>
-          <label class="closer">Closer <input type="range" min="1" max="20" step="0.5" bind:value={closer} /></label>
-          {#if right}
-            <button class={{ best: isBest }} aria-pressed={isBest} title="B" onclick={pick}>{isBest ? 'Best version' : 'Pick as best'}</button>
-          {/if}
-          {#if canDetails}
-            <label class="details" title="Your scan with only the colors of the AI (D)"><input type="checkbox" bind:checked={detailed} /> Original details</label>
-          {/if}
-          {#if detailed && !item?.pair && item?.version.canDetails}
-            <button class="plain small" onclick={() => act(() => api.makeDetails(photo.id, item.version.id))}>Make them (free)</button>
-          {/if}
-        </Strip>
+        {#if !full}
+          <Strip {photo} {items} {detailed} current={right} spot={spot ?? middle} {closer} onselect={choose}>
+            <label class="closer">Closer <input type="range" min="1" max="20" step="0.5" bind:value={closer} /></label>
+            {#if right}
+              <button class={{ best: isBest }} aria-pressed={isBest} title="B" onclick={pick}>{isBest ? 'Best version' : 'Pick as best'}</button>
+            {/if}
+            {#if canDetails}
+              <label class="details" title="Your scan with only the colors of the AI (D)"><input type="checkbox" bind:checked={detailed} /> Original details</label>
+            {/if}
+            {#if detailed && !item?.pair && item?.version.canDetails}
+              <button class="plain small" onclick={() => act(() => api.makeDetails(photo.id, item.version.id))}>Make them (free)</button>
+            {/if}
+          </Strip>
+        {/if}
       {:else if app.loading}
         <p class="wait">Opening your photos…</p>
       {:else}
@@ -346,7 +380,7 @@
       <p class={['message', { on: message }]} role="status">{message}</p>
     </main>
 
-    <aside class="side" bind:this={panel} hidden={!show.run} aria-label="New run">
+    <aside class="side" bind:this={panel} hidden={!show.run || full} aria-label="New run">
       {#if showRun && app.run}
         <Progress run={app.run} onopen={open} onclose={() => (hideRun = true)} onerror={say} />
       {/if}
@@ -368,6 +402,9 @@
   .slot:not([hidden]) { display: contents; }
   main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   header { display: flex; align-items: center; gap: 8px 24px; padding: 18px 24px 14px 16px; }
+  .top { display: flex; align-items: center; gap: 14px; padding: 2px 12px 2px 28px; white-space: nowrap; }
+  .top strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .top button { margin-left: auto; }
   h1 { flex: 1 1 0; min-width: 0; margin-left: -16px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .right { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
   .run { flex: none; background: var(--ink); color: #fff; padding: 4px 20px; }

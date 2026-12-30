@@ -152,12 +152,12 @@
     <div class="grid" style:--name="{nameTop}px" style:grid-template-columns="repeat({columns}, 1fr)">
       <div class="cell">
         <div class="hold" data-pane><Pane src={imageUrl(photo, view.zoom > 2 ? undefined : 1600)} alt={originalName} {ratio} {view} {mark} /></div>
-        <span class="name">{originalName}</span>
+        <span class={['name', { on: !right }]}>{originalName}</span>
       </div>
       {#each all as v (v.id)}
         <div class="cell">
           <div class="hold" data-pane><Pane src={imageUrl(peek ? photo : v, view.zoom > 2 ? undefined : 1600)} alt={v.label} {ratio} {view} {mark} /></div>
-          <button class="name" onpointerdown={(e) => e.stopPropagation()} onclick={() => onselect(v)}>{v.label}{v.details ? ', original details' : ''}</button>
+          <button class={['name', { on: v.id === right?.id }]} onpointerdown={(e) => e.stopPropagation()} onclick={() => onselect(v)}>{v.label}{v.details ? ', original details' : ''}</button>
         </div>
       {/each}
     </div>
@@ -205,6 +205,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   button.name { cursor: pointer; }
+  .name.on { background: var(--sheet); }
   .divider { position: absolute; top: 50%; translate: 0 -50%; height: var(--height); max-height: 100%; width: 37px; margin-left: -18px; cursor: ew-resize; }
   .divider::before { content: ''; position: absolute; inset: 0 17px 0 18px; background: #fff; }
   .divider::after {

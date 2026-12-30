@@ -234,6 +234,8 @@ Zoom and position are fractions of the photo, not pixels. All versions are laid 
 
 The window is one light surface without panels, so that the photo gets the room. It is neutral, because colored or black surroundings change how skin tones are judged. Light surroundings make a photo look darker, so the menu can switch to middle grey (`:root.grey` in `app.css`). Red is used only for the best version.
 
+Full screen uses the browser's own `requestFullscreen`. Wails then makes the window as large as the screen, so there is no Go code for it, and it also works in `picmend-dev`. The browser handles Esc itself.
+
 ## Concurrency
 
 - `App.mu` protects the list of photos, the run and its jobs. It is never held during file or network access.

@@ -43,7 +43,8 @@ Test one or two photos with several models first. Then run the rest with the bes
 | **Never pay twice** | The same photo with the same model and prompt is not run again, unless you ask for it. |
 | **Photo list** | Stays after closing PicMend. × on a photo takes it off, **Clear the list** in the **+** menu takes off all of them. Files, costs and paid results stay. |
 | **Prompts** | **Prompts** in the **…** menu shows every text the AI gets. Each can be changed and reset, and you can add your own kinds of photos. |
-| **More room** | Ctrl+B hides the photo list, N the panel for new runs. |
+| **Full screen** | F shows only the photo. ← → change the version and ↑ ↓ the photo, and all ways to compare work there too. Esc leaves it. |
+| **More room** | The two buttons at the outer ends of the top bar hide the photo list (Ctrl+B) and the panel for new runs (N). |
 | **Judging colors** | **Grey background** in the **…** menu is more neutral than the light one. |
 | **Screenshot** | F8 or the **…** menu saves the window as PNG and copies the path, for example for an AI agent. See below. |
 | **Version and updates** | The title bar shows the version, the commit and the build date. V or the **…** menu shows them too and installs a new release. |
@@ -70,12 +71,13 @@ PicMend works without a mouse. **?** shows this list in the app.
 | ← → | Previous or next version, starting with the original |
 | ↑ ↓ | Previous or next photo |
 | 1, 2, 3 | Slider, side by side, all versions |
+| F, F11 | Full screen on or off |
 | Space | Hold to see the original |
 | B | Pick as best, or undo it |
 | D | Original details on or off |
 | + − | Tiles closer or wider |
 | Z | Real size or whole photo |
-| Esc | Leave the chosen spot |
+| Esc | Leave full screen or the chosen spot |
 | T | Blind test |
 | X, Ctrl+A | Select this photo for the run, select all or none |
 | Del | Take this photo off the list. The file stays |
