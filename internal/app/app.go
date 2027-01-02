@@ -273,6 +273,8 @@ func (a *App) ClearPhotos() error {
 }
 
 // PickVersion marks the best version of a photo. An empty version removes the mark.
+// pm:photos.best-version=The one ref:pm:photos.version of a photo that the user marked as best, directly or with the blind test.
+// pm:+=The code calls it picked version or pick.
 func (a *App) PickVersion(photoID, versionID string) error {
 	a.mu.Lock()
 	p := a.photo(photoID)

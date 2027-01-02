@@ -38,7 +38,7 @@ Test one or two photos with several models first. Then run the rest with the bes
 | **Compare** | Slider, side by side, or all at once with the same zoom. Click a face, and the tiles below show it in every version. **Closer** enlarges it. Hold Space for the original. |
 | **Blind test** | Shows the scan and one version without the name of the model. Every version appears twice, so you see how sure your answers are. With several photos selected, it compares the models across all of them. |
 | **AI result** | The model draws the whole picture again. It can add, remove or change things, above all small faces. |
-| **Original details** | Your scan with only the colors of the AI result. Calculated on your computer, free. Nothing can be added or removed, but dust and scratches stay. |
+| **Original details** | Your scan with only the colors of the AI result. Calculated on your computer, free. Nothing can be added or removed, but dust and scratches stay. <!-- ref:pm:photos.original-details --> |
 | **Cost** | Forecast before each run, limits per run and month, real cost afterwards. |
 | **Never pay twice** | The same photo with the same model and prompt is not run again, unless you ask for it. |
 | **Photo list** | Stays after closing PicMend. × on a photo takes it off, **Clear the list** in the **+** menu takes off all of them. Files, costs and paid results stay. |
@@ -149,7 +149,7 @@ GitHub builds the released versions. See [Releases and updates](docs/releases.md
 
 `go run .\cmd\picmend-dev -demo C:\some\photos` shows the interface in a browser with simulated results, without any cost. The simulated files are really saved, so use copies.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how it works and how to add a model.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how it works and how to add a model. The [glossary](docs/GLOSSARY.md) explains the words.
 
 | Folder | Content |
 |---|---|
@@ -160,6 +160,7 @@ GitHub builds the released versions. See [Releases and updates](docs/releases.md
 | `internal/imaging` | Resizing, metadata, original details |
 | `internal/app` | Photos, forecast, budget, runs, interface API |
 | `internal/store` | Settings, photo list, history, picks |
+| `internal/glossary` | Makes the glossary from comments |
 | `frontend` | Svelte and TypeScript |
 
 ## Screenshots in this file

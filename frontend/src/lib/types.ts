@@ -1,5 +1,6 @@
 export type Mode = 'restore' | 'colorize'
 
+/** ref:pm:photos.version */
 export interface Version {
   id: string
   name: string
@@ -16,6 +17,7 @@ export interface Version {
   stamp: number
 }
 
+/** ref:pm:photos.original, with all its versions. */
 export interface Photo {
   id: string
   name: string
@@ -24,6 +26,7 @@ export interface Photo {
   height: number
   blackAndWhite: boolean
   stamp: number
+  /** ref:pm:photos.best-version */
   pickedId: string
   /** From the saved list, not added just now. */
   restored: boolean
@@ -44,6 +47,7 @@ export interface Model {
   hasKey: boolean
 }
 
+/** ref:pm:prompts.scene, also used for ref:pm:prompts.rules */
 export interface Scene {
   id: string
   label: string
@@ -60,6 +64,7 @@ export interface Job {
   photo: string
   modelId: string
   model: string
+  /** ref:pm:runs.job-state */
   status: 'queued' | 'running' | 'done' | 'failed' | 'skipped' | 'stopped'
   progress: number
   seconds: number
@@ -129,6 +134,7 @@ export interface Order {
   again: boolean
 }
 
+/** ref:pm:costs.forecast */
 export interface Plan {
   jobs: number
   skipped: number

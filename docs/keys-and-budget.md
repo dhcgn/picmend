@@ -2,7 +2,7 @@
 
 ## How PicMend stores keys
 
-The keys are in `%APPDATA%\PicMend\config.json` as **readable text**. Everyone who can use your Windows account, every program that runs in it, and every backup of that folder can read them. PicMend never shows them again and sends them only to Replicate and OpenAI.
+The keys are in `%APPDATA%\PicMend\config.json` as **readable text**. Everyone who can use your Windows account, every program that runs in it, and every backup of that folder can read them. PicMend never shows them again and sends them only to Replicate and OpenAI. <!-- ref:pm:operation.api-key -->
 
 So protect the keys at the provider. If somebody gets one, the damage is then limited:
 
@@ -31,7 +31,7 @@ New jobs stop when the credit is used up. A job that is already running can go s
 
 ## Limits in PicMend
 
-PicMend has a limit per run ($2) and per month ($20). You can change both in the settings. Before each picture it adds up the real costs so far and the forecast of all running pictures, and does not start a picture that would pass a limit.
+PicMend has a limit per run ($2) and per month ($20). You can change both in the settings. Before each picture it adds up the real costs so far and the forecast of all running pictures, and does not start a picture that would pass a limit. <!-- ref:pm:costs.limit -->
 
 This is only a second safety net:
 

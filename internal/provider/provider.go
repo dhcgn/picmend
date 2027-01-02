@@ -27,7 +27,7 @@ type Request struct {
 // Result is the finished picture.
 type Result struct {
 	Image    []byte
-	CostUSD  float64 // 0 if the provider does not report it
+	CostUSD  float64 // ref:pm:costs.exact, or 0 if the provider does not report it
 	RemoteID string
 	Notes    []string
 }
@@ -70,7 +70,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 }
 
 // send makes one request. Only "429 too many requests" is repeated, because then nothing
-// was started. Everything else is not, so that nothing is paid twice.
+// was started. Everything else is not, so that nothing is paid twice (ref:pm:runs.never-pay-twice).
 func (c client) send(ctx context.Context, method, url, contentType string, body []byte, header map[string]string) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))

@@ -1,6 +1,6 @@
 # Architecture
 
-How PicMend is built and why. For using the app see [README.md](README.md), for keys and limits see [docs/keys-and-budget.md](docs/keys-and-budget.md), for publishing a version see [docs/releases.md](docs/releases.md).
+How PicMend is built and why. For using the app see [README.md](README.md), for keys and limits see [docs/keys-and-budget.md](docs/keys-and-budget.md), for publishing a version see [docs/releases.md](docs/releases.md). The words used here are explained in the [glossary](docs/GLOSSARY.md).
 
 ## Principles
 
@@ -50,6 +50,7 @@ flowchart TB
 | `internal/provider` | Uploads, runs, downloads and cancels at Replicate and OpenAI | Decide about budget or file names |
 | `internal/store` | Reads and writes the files in the app data folder | Know about runs in progress |
 | `frontend` | Svelte and TypeScript, embedded in the program by `embed.go` | Calculate costs or build file names |
+| `internal/glossary` | Collects the terms from the comments in [docs/GLOSSARY.md](docs/GLOSSARY.md) | Be changed here, it is a copy |
 | `cmd/picmend-dev` | Shows the same interface in a browser, with simulated providers if wanted | Be part of the desktop app |
 
 Inside the core, `app` uses the other four packages. `provider` and `store` use only `catalog`. `imaging` and `catalog` use none of the others.
@@ -107,17 +108,17 @@ sequenceDiagram
     App-->>UI: finished, total cost
 ```
 
-- An **order** is photos × models plus mode, scene, note and options. `prepare` in `run.go` turns it into jobs. The forecast and the real run use the same function, so they cannot differ.
+- An **order** is photos × models plus mode, scene, note and options. `prepare` in `run.go` turns it into jobs. The forecast and the real run use the same function, so they cannot differ. <!-- ref:pm:runs.order --> <!-- ref:pm:costs.forecast -->
 - A fixed number of workers (default 3) takes jobs from a channel.
 - The upload copy of a photo is made once per run and released after its last job.
 - A rejected key or missing credit skips all remaining jobs of that provider.
 - Stopping cancels the context. The provider then also asks Replicate to cancel and deletes the upload.
 
-Job states: `queued` → `running` → `done`, `failed` or `stopped`. A job can also go from `queued` directly to `skipped` or `stopped`.
+Job states: `queued` → `running` → `done`, `failed` or `stopped`. A job can also go from `queued` directly to `skipped` or `stopped`. <!-- ref:pm:runs.job-state -->
 
 ### Budget
 
-The limits are checked twice: for the whole forecast before the start, and in `claim` right before every job:
+The limits are checked twice: for the whole forecast before the start, and in `claim` right before every job: <!-- ref:pm:costs.limit -->
 
 ```
 costs of finished jobs + forecast of running jobs + forecast of this job ≤ limit per run
@@ -128,12 +129,12 @@ The second check is needed because a picture can cost more than forecast.
 
 | | Source of the cost |
 |---|---|
-| OpenAI | Calculated from the reported tokens (`cost_exact: true`) |
-| Replicate | Price table: start values in `catalog`, changed values in the settings |
+| OpenAI | Calculated from the reported tokens (`cost_exact: true`) <!-- ref:pm:costs.exact --> |
+| Replicate | Price table: start values in `catalog`, changed values in the settings <!-- ref:pm:costs.estimated --> |
 
 ### Never pay twice
 
-Every job has a key: a hash of the path, size and change date of the photo, the model, the mode, the model settings and the complete prompt. If the history has a finished job with the same key and its file still exists, the job is left out. A changed prompt or note gives a new key, and so a new picture.
+Every job has a key: a hash of the path, size and change date of the photo, the model, the mode, the model settings and the complete prompt. If the history has a finished job with the same key and its file still exists, the job is left out. A changed prompt or note gives a new key, and so a new picture. <!-- ref:pm:runs.job-key --> <!-- ref:pm:runs.never-pay-twice -->
 
 In `provider.send`, only `429 too many requests` is repeated, because then nothing was started. All other errors end the job. Reading the status and downloading a finished picture may be repeated, because that is free.
 
@@ -162,15 +163,15 @@ The app data folder (`%APPDATA%\PicMend`) contains:
 | `config.json` | Settings, prices, own scenes, changed prompts, and the keys as readable text |
 | `photos.json` | Paths of the photo list. `Restore` opens them at the start. A deleted photo is taken off, one in a missing folder stays hidden until the folder is back. Without this file, the list starts with the photos in the history |
 | `history.jsonl` | One line per job: photo, model, prompt, time, cost, result file |
-| `picks.json` | Best version of each photo |
+| `picks.json` | Best version of each photo <!-- ref:pm:photos.best-version --> |
 | `screenshots\` | Pictures of the window, made by the button, F8 or `PicMend.exe --screenshot` |
-| `rescued\` | Pictures that could not be saved next to the photo |
+| `rescued\` | Pictures that could not be saved next to the photo <!-- ref:pm:operation.rescued --> |
 
 The history is only appended to. A last line that was cut off by a crash is ignored when reading. If `config.json`, `photos.json` or `picks.json` is damaged, PicMend does not start and does not overwrite it. The reason is written to `%APPDATA%\PicMend-error.txt`.
 
 ## Original details
 
-Both methods are in `imaging/color.go`. They refuse to work if the proportions differ by more than 3 %, because then the AI has changed the framing.
+Both methods are in `imaging/color.go`. They refuse to work if the proportions differ by more than 3 %, because then the AI has changed the framing. <!-- ref:pm:photos.original-details -->
 
 **Restored photos (`RestoredColors`)**: learns *which color becomes which color*.
 
@@ -195,7 +196,7 @@ Only these 60 numbers come from the AI result. They contain no positions, so no 
 
 `build.ps1` writes the version and the build date into the program. Go adds the commit itself. `BuildInfo` in `internal/app/update.go` reads them.
 
-Only the release workflow also sets `updateURL` and `updateKey`, so only released versions look for updates:
+Only the release workflow also sets `updateURL` and `updateKey`, so only released versions look for updates: <!-- ref:pm:operation.update --> <!-- ref:pm:operation.update-key -->
 
 1. The workflow signs `PicMend-windows-amd64.exe` and describes it in `manifest.json`. Both are files of the release.
 2. PicMend reads the `manifest.json` of the newest release at the start, or when the user asks.
@@ -208,7 +209,7 @@ In the workflow, the job that builds with the npm packages cannot read the priva
 
 ## Prompts
 
-A prompt is built from the rules of the mode (add nothing, remove nothing, do not beautify), the text of the scene in place of `{kind}`, and the user's note. The user can change every built-in text. `config.json` keeps only texts that differ, so a reset gives exactly the old prompt and finds results that were already paid for. The scenes name **no objects** on purpose: an early prompt named objects, and a model added objects that were not in the photo. Own scenes replace only the scene text, never the rules.
+A prompt is built from the rules of the mode (add nothing, remove nothing, do not beautify), the text of the scene in place of `{kind}`, and the user's note. The user can change every built-in text. `config.json` keeps only texts that differ, so a reset gives exactly the old prompt and finds results that were already paid for. The scenes name **no objects** on purpose: an early prompt named objects, and a model added objects that were not in the photo. Own scenes replace only the scene text, never the rules. <!-- ref:pm:prompts.prompt --> <!-- ref:pm:prompts.rules --> <!-- ref:pm:prompts.scene --> <!-- ref:pm:prompts.note -->
 
 ## Interface
 

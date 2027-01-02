@@ -20,6 +20,8 @@ var (
 	version   = "0.0.0-dev"
 	buildDate string
 	updateURL string // manifest.json of the newest release
+	// pm:operation.update-key=The public key inside a released PicMend. It accepts a ref:pm:operation.update only if the file was signed with the
+	// pm:+=private key, which is a secret of the GitHub repository. Not the same as ref:pm:operation.api-key.
 	updateKey string // public key in base64. Only files signed with the private key are installed
 )
 

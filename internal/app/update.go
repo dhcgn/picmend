@@ -8,6 +8,7 @@ import (
 )
 
 // Build says which PicMend this is.
+// pm:operation.app-version=The version of PicMend itself, such as 1.2.3, shown with commit and build date. Not the same as ref:pm:photos.version.
 type Build struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit"`  // empty if it was not built from Git
@@ -41,6 +42,8 @@ type Updater interface {
 }
 
 // Update is the state of the search for a new version.
+// pm:operation.update=A newer ref:pm:operation.app-version from the newest GitHub release. Only released versions look for it, and it is installed
+// pm:+=only when the user wants it, never during a ref:pm:runs.run.
 type Update struct {
 	State    string  `json:"state"` // "" = no updates in this build, idle, checking, current, available, downloading, ready, restarting, failed
 	Version  string  `json:"version"`

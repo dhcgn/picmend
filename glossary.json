@@ -1,0 +1,12 @@
+{
+  "prefix": "pm",
+  "output": "docs/GLOSSARY.md",
+  "refresh": "go generate ./...",
+  "topics": [
+    { "key": "photos", "title": "Photos and versions", "text": "The pictures that PicMend shows and compares." },
+    { "key": "runs", "title": "Runs", "text": "What happens between the order and the finished pictures." },
+    { "key": "prompts", "title": "Prompts", "text": "The texts that the AI gets." },
+    { "key": "costs", "title": "Costs", "text": "What a run costs, before and after, and what stops it from costing too much." },
+    { "key": "operation", "title": "Operation", "text": "Keys, files of the program and updates." }
+  ]
+}

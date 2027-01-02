@@ -22,7 +22,7 @@ func features(r, g, b float64) [terms]float64 {
 
 type colorMap [terms][3]float64
 
-// RestoredColors returns the original with only the colors of the AI result.
+// RestoredColors returns the original with only the colors of the AI result, see ref:pm:photos.original-details.
 //
 // It learns "which color becomes which color" and applies that to every pixel of the original.
 // No pixels are copied from the AI result, so nothing can be added, removed or smoothed.
@@ -146,7 +146,7 @@ func learn(original, ai *image.RGBA) (colorMap, error) {
 	return out, nil
 }
 
-// ColorizedDetails returns the brightness of the original with the color of the AI result.
+// ColorizedDetails returns the brightness of the original with the color of the AI result, see ref:pm:photos.original-details.
 // All faces, details, scratches and grain therefore come from the original.
 func ColorizedDetails(original, ai *image.RGBA) (*image.RGBA, error) {
 	if !SameShape(original, ai) {

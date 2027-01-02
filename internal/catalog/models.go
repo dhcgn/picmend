@@ -4,6 +4,7 @@ package catalog
 import "strings"
 
 // Mode is what an AI model is asked to do.
+// pm:prompts.mode=What the model is asked to do: restore or colorize. Not every model can do both.
 type Mode string
 
 const (

@@ -21,6 +21,8 @@ import (
 const detailsSuffix = "_original-details"
 
 // Version is one picture made from a photo.
+// pm:photos.version=A picture that a run or ref:pm:photos.original-details made from a photo, either restored or colorized.
+// pm:+=It belongs to the ref:pm:photos.original by its file name. Not the same as ref:pm:operation.app-version.
 type Version struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`  // file name
@@ -39,6 +41,8 @@ type Version struct {
 }
 
 // Photo is an original with all its versions.
+// pm:photos.original=The photo file that the user added, usually a scan. PicMend never changes it. The interface calls it original scan.
+// pm:+=In the code, `Photo` is the original together with its versions.
 type Photo struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
@@ -410,6 +414,9 @@ func resultBase(source string, m catalog.Model, mode catalog.Mode, reserved map[
 }
 
 // makeDetails writes the original-details version next to a result.
+// pm:photos.original-details=A free ref:pm:photos.version, calculated on this computer: the ref:pm:runs.source with only the colors of an ref:pm:photos.ai-result,
+// pm:+=so nothing is added or removed, but dust and scratches stay. Not possible if the AI changed the proportions by more than 3 %,
+// pm:+=or for restored photos if the model does not correct colors. Not the same as ref:pm:photos.original. The code also calls it details.
 func makeDetails(source, result string, mode catalog.Mode) (string, error) {
 	original, err := imaging.Load(source)
 	if err != nil {
@@ -444,6 +451,8 @@ func exifOf(path string) []byte {
 }
 
 // saveResult stores an AI picture as JPEG with the date and title of the original.
+// pm:photos.ai-result=A ref:pm:photos.version as the model drew it. The model draws the whole picture again, so it can add, remove or change things.
+// pm:+=The opposite is ref:pm:photos.original-details.
 func saveResult(data []byte, base, source string) (string, error) {
 	if len(data) < 3 {
 		return "", fs.ErrInvalid

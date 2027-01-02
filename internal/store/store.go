@@ -18,6 +18,8 @@ import (
 )
 
 // Config is the content of config.json. The keys are stored as readable text.
+// pm:operation.api-key=The secret that lets PicMend use an account at OpenAI or Replicate, which calls it token. Stored as readable text.
+// pm:+=Not the same as ref:pm:runs.job-key or ref:pm:operation.update-key.
 type Config struct {
 	ReplicateKey  string             `json:"replicate_api_token"`
 	OpenAIKey     string             `json:"openai_api_key"`
@@ -37,20 +39,24 @@ func defaults() Config {
 
 // Entry is one finished or failed job.
 type Entry struct {
-	Time     time.Time `json:"time"`
-	Photo    string    `json:"photo"`
-	Model    string    `json:"model"`
-	Mode     string    `json:"mode"`
-	Scene    string    `json:"scene,omitempty"`
-	Prompt   string    `json:"prompt,omitempty"`
-	Key      string    `json:"key"` // same photo, model and prompt = same key
-	Status   string    `json:"status"`
-	Error    string    `json:"error,omitempty"`
-	Seconds  float64   `json:"seconds"`
-	CostUSD  float64   `json:"cost_usd"`
-	Exact    bool      `json:"cost_exact"`
-	RemoteID string    `json:"remote_id,omitempty"`
-	File     string    `json:"file,omitempty"`
+	Time    time.Time `json:"time"`
+	Photo   string    `json:"photo"`
+	Model   string    `json:"model"`
+	Mode    string    `json:"mode"`
+	Scene   string    `json:"scene,omitempty"`
+	Prompt  string    `json:"prompt,omitempty"`
+	Key     string    `json:"key"` // same photo, model and prompt = same key
+	Status  string    `json:"status"`
+	Error   string    `json:"error,omitempty"`
+	Seconds float64   `json:"seconds"`
+	CostUSD float64   `json:"cost_usd"`
+	// pm:costs.exact=A cost calculated from the tokens that the provider reported, with the token prices built into PicMend. Only OpenAI reports them.
+	//
+	// pm:costs.estimated=A cost from the price table, because the provider reports none, as with Replicate. The settings can change these prices.
+	// pm:+=Without a picture it counts as $0, even if the provider charged something. Not the same as ref:pm:costs.forecast.
+	Exact    bool   `json:"cost_exact"`
+	RemoteID string `json:"remote_id,omitempty"`
+	File     string `json:"file,omitempty"`
 }
 
 // Store reads and writes the app data folder.
@@ -65,6 +71,8 @@ type Store struct {
 }
 
 // DefaultDir is %APPDATA%\PicMend on Windows.
+// pm:operation.app-data=The folder `%APPDATA%\PicMend` with settings, keys, photo list, history, best versions, screenshots and ref:pm:operation.rescued pictures.
+// pm:+=All other results are next to their originals.
 func DefaultDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {

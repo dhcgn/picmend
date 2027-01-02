@@ -3,6 +3,8 @@ package catalog
 import "strings"
 
 // Scene adapts the restoration prompt to a kind of photo.
+// pm:prompts.scene=A kind of photo, such as "Faded, purple tint", and the text about it in the ref:pm:prompts.prompt. The user can add own ones.
+// pm:+=The built-in ref:pm:prompts.rules for colorizing do not use it. The interface calls it kind of photo. The code also uses the type `Scene` for the rules.
 type Scene struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`
@@ -57,6 +59,8 @@ const rules = `Everything else must stay identical, as if the result were laid e
 const KindMark = "{kind}"
 
 // Rules returns the complete prompts, one per mode. The ID is the mode.
+// pm:prompts.rules=The text around the ref:pm:prompts.scene, one per ref:pm:prompts.mode: what the model may do, and that it must add and remove nothing.
+// pm:+=The scene goes in place of `{kind}`. The user can change the rules. The constant `rules` is only the part that both modes share.
 func Rules() []Scene {
 	return []Scene{
 		{ID: string(Restore), Label: "Rules for restoring", Hint: "Used for every restoration. " + KindMark + " is replaced with the text of the chosen kind of photo.", Text: restore},
@@ -90,6 +94,10 @@ Make ONLY this change: add natural, realistic color to what is already visible.
 - Do not repair, sharpen, smooth, retouch, beautify, relight, crop, rotate or modernize.`
 
 // Prompt builds what the AI gets: the rules with the scene, and the user's note at the end.
+// pm:prompts.prompt=The complete text that a model gets: ref:pm:prompts.rules with ref:pm:prompts.scene and ref:pm:prompts.note. Some models take no prompt.
+//
+// pm:prompts.note=What the user writes about the photos of one ref:pm:runs.order, such as known colors. It comes at the end of the ref:pm:prompts.prompt.
+// pm:+=Not the same as `Notes` of a job, which are messages from PicMend.
 func Prompt(rules, scene Scene, note string) string {
 	p := strings.ReplaceAll(rules.Text, KindMark, strings.TrimSpace(scene.Text))
 	if note = strings.TrimSpace(note); note == "" {

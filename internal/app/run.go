@@ -22,6 +22,8 @@ import (
 )
 
 // Order is what the user wants to run.
+// pm:runs.order=What the user wants: photos × models, with ref:pm:prompts.mode, ref:pm:prompts.scene, ref:pm:prompts.note and options.
+// pm:+=It becomes the jobs of a ref:pm:runs.run.
 type Order struct {
 	PhotoIDs  []string     `json:"photoIds"`
 	ModelIDs  []string     `json:"modelIds"`
@@ -34,6 +36,8 @@ type Order struct {
 }
 
 // Plan is the forecast for an order. Making a plan costs nothing.
+// pm:costs.forecast=Number of pictures, cost and time of an ref:pm:runs.order before it starts, with warnings and the reason if it cannot start.
+// pm:+=The code calls it plan. Not the same as ref:pm:costs.estimated, which is known afterwards.
 type Plan struct {
 	Jobs     int      `json:"jobs"`
 	Skipped  int      `json:"skipped"`
@@ -46,6 +50,13 @@ type Plan struct {
 }
 
 // Job is one photo with one model.
+// pm:runs.job=One photo with one model, the smallest part of a ref:pm:runs.run. It makes one ref:pm:photos.ai-result and,
+// pm:+=if the user wants it and it is possible, its ref:pm:photos.original-details.
+//
+// pm:runs.job-state=Where a ref:pm:runs.job is: `queued`, `running`, then `done`, `failed` or `stopped`. A job that never starts
+// pm:+=goes from `queued` to `stopped`, or to `skipped` if an earlier job found that the provider rejects the ref:pm:operation.api-key
+// pm:+=or has no credit left, or if a ref:pm:costs.limit would be passed.
+// pm:+=Results left out by ref:pm:runs.never-pay-twice are not skipped jobs, although `Plan.Skipped` counts them.
 type Job struct {
 	ID       int     `json:"id"`
 	PhotoID  string  `json:"photoId"`
@@ -63,6 +74,8 @@ type Job struct {
 	price    float64
 	started  time.Time
 	model    catalog.Model
+	// pm:runs.source=The picture that a ref:pm:runs.job works on: the ref:pm:photos.original or, for colorizing if the user wants it,
+	// pm:+=the ref:pm:photos.best-version if that is a restored one.
 	source   string
 	base     string
 	key      string
@@ -80,6 +93,9 @@ type RunState struct {
 	CostUSD  float64 `json:"costUsd"`
 }
 
+// run is one started order.
+// pm:runs.run=One started ref:pm:runs.order. It works on several jobs at once, three if the user has not changed it.
+// pm:+=Only one run can be active. `Provider.Run` and a few comments mean a single ref:pm:runs.job instead.
 type run struct {
 	jobs     []*Job
 	parallel int
@@ -162,6 +178,9 @@ func (a *App) prepare(o Order) (Plan, []*Job) {
 				j.prompt = ""
 			}
 			j.key = jobKey(j, o.Mode)
+			// pm:runs.never-pay-twice=A ref:pm:runs.order makes no ref:pm:runs.job for a result that the history already has with the same
+			// pm:+=ref:pm:runs.job-key, as long as the file exists and the user does not ask for it again. During a run, a request that may already have cost
+			// pm:+=money is not repeated either.
 			if _, ok := a.store.Finished(j.key); ok && !o.Again {
 				plan.Skipped++
 				continue
@@ -225,6 +244,8 @@ func names(list []string) string {
 }
 
 // jobKey is the same only for the same photo, model, settings and prompt.
+// pm:runs.job-key=Hash of path, size and change date of the ref:pm:runs.source, the model and its settings, the ref:pm:prompts.mode and the ref:pm:prompts.prompt.
+// pm:+=It makes ref:pm:runs.never-pay-twice possible. The history calls it `key`. Not the same as ref:pm:operation.api-key.
 func jobKey(j *Job, mode catalog.Mode) string {
 	size, stamp := int64(0), int64(0)
 	if st, err := os.Stat(j.source); err == nil {
@@ -372,6 +393,9 @@ func (a *App) work(ctx context.Context, r *run, providers map[string]provider.Pr
 
 // claim marks a job as running, unless the run was stopped, the account does not work or the
 // budget is used up. It counts real costs so far plus the forecast of all running jobs.
+// pm:costs.limit=An amount, one per ref:pm:runs.run and one per month. PicMend starts nothing that would pass it, but a picture that costs more
+// pm:+=than expected can still go over it. Checked with the ref:pm:costs.forecast before the start
+// pm:+=and again before every ref:pm:runs.job. The settings and some messages say budget. Not the limit or the credit at the provider, which protects the key itself.
 func (a *App) claim(ctx context.Context, r *run, j *Job, broken map[string]string, spentBefore float64, c store.Config) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -415,6 +439,8 @@ func (a *App) do(ctx context.Context, j *Job, p provider.Provider, up *upload, c
 		}
 		if file, err = saveResult(res.Image, j.base, j.source); err != nil {
 			// Never lose a picture that was paid for.
+			// pm:operation.rescued=A paid ref:pm:photos.ai-result that could not be saved next to its ref:pm:runs.source, so it is in the folder `rescued` of the
+			// pm:+=ref:pm:operation.app-data. Its cost counts, but its ref:pm:runs.job has failed, so the same order would pay again.
 			rescue := filepath.Join(a.store.Dir, "rescued")
 			if os.MkdirAll(rescue, 0o700) == nil {
 				if f, rerr := saveResult(res.Image, filepath.Join(rescue, filepath.Base(j.base)), j.source); rerr == nil {
