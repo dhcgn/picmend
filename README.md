@@ -38,7 +38,7 @@ Test one or two photos with several models first. Then run the rest with the bes
 | **Compare** | Slider, side by side, or all at once with the same zoom. Click a face, and the tiles below show it in every version. **Closer** enlarges it. Hold Space for the original. |
 | **Blind test** | Shows the scan and one version without the name of the model. Every version appears twice, so you see how sure your answers are. With several photos selected, it compares the models across all of them. |
 | **AI result** | The model draws the whole picture again. It can add, remove or change things, above all small faces. |
-| **Original details** | Your scan with only the colors of the AI result. Calculated on your computer, free. Nothing can be added or removed, but dust and scratches stay. <!-- ref:pm:photos.original-details --> |
+| **Original details** | Your scan with only the colors of the AI result. Calculated on your computer, free. Nothing can be added or removed, but dust and scratches stay. If you colorize a restored version, it is made from that version instead of the scan, including what the AI changed there. <!-- ref:pm:photos.original-details --> |
 | **Cost** | Forecast before each run, limits per run and month, real cost afterwards. |
 | **Never pay twice** | The same photo with the same model and prompt is not run again, unless you ask for it. |
 | **Photo list** | Stays after closing PicMend. × on a photo takes it off, **Clear the list** in the **+** menu takes off all of them. Files, costs and paid results stay. |
