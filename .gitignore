@@ -25,3 +25,7 @@ PicMend-error.txt
 *.tif
 *.tiff
 *.heic
+
+# APM: run "apm install" to get the skills
+/apm_modules/
+/.agents/
